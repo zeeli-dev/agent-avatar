@@ -18,7 +18,7 @@ export default plush({
   description: 'A slice of summer. Leaves a seed or two behind.',
   color: 'cherry',
   accent: 'clover',
-  motion: 'rock',
+  motion: 'heavy',
   face: { y: 56, gap: 17, size: 1.08, mouth: 69, cheeks: false },
   parts: [
     drum([60, 44, 0], [52, 52, 25], 17, { c: 'd', mat: 'knit', spin: [90, 0, 0] }),

@@ -28,7 +28,7 @@
   <aside class="side" id="side">
     <div class="brand">
       <agent-avatar variant="bloop" state="idle" size="26"></agent-avatar>
-      <b>Agent Avatar</b><span>v0.7.0</span>
+      <b>Agent Avatar</b><span>v0.8.0</span>
       <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="side">Menu</button>
     </div>
     <nav aria-label="Documentation">
@@ -184,10 +184,10 @@ SETS.map((s) => s.title);</code></pre>
           <thead><tr><th>State</th><th>Colour</th><th>Meaning</th></tr></thead>
           <tbody>
             <tr><td><code>idle</code></td><td>Lavender</td><td>Waiting for work. Blinks, breathes, looks around, hops now and then.</td></tr>
-            <tr><td><code>working</code></td><td>Blue, typing dots</td><td>Busy. Eyes on the work; the body hops, rocks, wobbles or floats.</td></tr>
+            <tr><td><code>working</code></td><td>Blue, typing dots</td><td>Busy. Eyes on the work, hands typing, and now and then a thought. How it works depends on how it is stuffed.</td></tr>
             <tr><td><code>attention</code></td><td>Orange, <code>!</code> badge</td><td>Needs input or approval from you.</td></tr>
             <tr><td><code>done</code></td><td>Green, check badge</td><td>Finished. Laughs and jumps, with sparkles.</td></tr>
-            <tr><td><code>sleeping</code></td><td>Grey blue, z z</td><td>Paused or switched off. Eyes closed, slow breath.</td></tr>
+            <tr><td><code>sleeping</code></td><td>Grey blue, z z</td><td>Paused or switched off. Sunk into itself, head to one side.</td></tr>
             <tr><td><code>error</code></td><td>Red, cross badge</td><td>Something failed. Looks worried, shivers.</td></tr>
           </tbody>
         </table>
@@ -205,9 +205,9 @@ SETS.map((s) => s.title);</code></pre>
             <tr><td>Drawn when it moves</td><td>A new picture is drawn only when the head, the face or the fluff moved. Blinks and glances come at random moments, and nothing is drawn in between.</td></tr>
             <tr><td>A budget per frame</td><td>When many avatars move at once they take turns, so the page keeps scrolling. The budget follows the speed of the machine.</td></tr>
             <tr><td>Off screen, nothing</td><td>One shared IntersectionObserver stops avatars that scroll out of view.</td></tr>
-            <tr><td>Hops are CSS</td><td>Hops, breaths, shadow, badges and sparkles only animate <code>transform</code> and <code>opacity</code>.</td></tr>
+            <tr><td>As few pictures as it takes</td><td>A jump or a touch gets every frame, work 30 a second, breathing 15, and a sleeper in a list none. Two of the same that do the same share one picture.</td></tr>
             <tr><td>Lite mode</td><td>At <code>size</code> 32 or below the toy fills the box, the face grows, badges hold still and sparkles are left out.</td></tr>
-            <tr><td>No graphics chip</td><td>Heads do not turn; only the face changes, and the hops go on. Without WebGL2 there is a plain round friend in the right colour.</td></tr>
+            <tr><td>No graphics chip</td><td>Nobody moves; pose and face change with the state. Without WebGL2 there is a plain round friend in the right colour.</td></tr>
           </tbody>
         </table>
       </section>

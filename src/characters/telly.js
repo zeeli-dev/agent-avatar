@@ -5,6 +5,7 @@ export default plush({
   title: 'Telly',
   set: 'bots',
   description: 'A little television. Its favourite channel is you.',
+  motion: 'stiff',
   color: 'aqua',
   accent: 'cherry',
   face: { y: 56.5, gap: 16.5, size: 1, eyes: 'led', mouth: 68, ink: '#8dfff2' },

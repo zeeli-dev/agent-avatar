@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-24
+
+The toys have weight now. The shapes were 3D, but they still moved like drawings: CSS stretched, tilted and shifted the finished picture. All of that is gone. Whatever moves, moves in the scene, on springs that know gravity, and the attributes, states and exports are the same as before.
+
+### Added
+
+- Limbs. Arms, ears, wings, tails, feet, scarves and drawstrings hang on joints, arrive late and swing out. Rotors turn.
+- Every character has a back: a tail, a patch, vents, a hood. You see it when somebody twirls.
+- Eight builds instead of four (`motion` in a character file): `waddle`, `heavy`, `flutter` and `stiff` join `hop`, `rock`, `wobble` and `float`. Each works, jumps and settles in its own way.
+- A wave, as one more way to say hello.
+- `as` in a character file says which limb a part belongs to, for the few that are not found by themselves.
+- The rules of motion, in CONTRIBUTING.md.
+
+### Changed
+
+- A press dents the toy where the finger is, and leans it away from there. Its height never changes by more than 7%. Eyes, noses and buttons go along whole.
+- A jump is a jump: down on its feet, off, an arc, and one small settle. The shadow on the floor comes from the real pose.
+- The eyes go first, then the head, then the body.
+- Every state is acted out anew: working hands and a thought now and then, a wave for attention, a sigh when something failed.
+- An idle avatar turns a little there and back, so you see that it is round. In small sizes it stands still.
+- One strong light from the upper left, with a real shadow side.
+- A greeting is no longer lost when the pointer arrives during a blink or a trick.
+- Fewer pictures: 30 a second for work, 15 for breathing, none for sleepers in a list, and one for all that look the same.
+- Without a graphics chip an avatar takes the pose of its state, and holds it. The page gets a pause after each picture. With `prefers-reduced-motion` the body stays still and only the face changes, as before.
+- The size budget is 66 kB gzipped, up from 48, for the limbs, the backs and the motion. A page that imports the library and shows no avatar still starts nothing: no graphics context, no shaders.
+
+### Removed
+
+- Every CSS animation of the figure, and its CSS shadow.
+
 ## [0.7.0] - 2026-12-23
 
 The avatars are plush toys now. They were flat drawings in SVG; every character is sewn again from soft parts in 3D, with fur, wool, felt and knit, and drawn live with WebGL2.

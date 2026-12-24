@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/agent-avatar?color=f45120)](https://www.npmjs.com/package/agent-avatar)
-[![gzip size](https://img.shields.io/badge/gzip-44%20kB-6cb17b)](scripts/size.mjs)
+[![gzip size](https://img.shields.io/badge/gzip-66%20kB-6cb17b)](scripts/size.mjs)
 [![license](https://img.shields.io/badge/license-MIT-94999f)](LICENSE)
 
 [Docs and playground](https://avatars.zeeli.dev) · [Characters](#characters) · [Colours](#colours) · [API](#api) · [Contributing](CONTRIBUTING.md)
@@ -17,14 +17,15 @@
 
 ## Why
 
-Agent tools show a lot of status: this sub-agent is thinking, that one needs approval, another just finished. Agent Avatar turns that status into a small soft toy that blinks, looks around, bounces while it works, wiggles for your attention, jumps when it is done and dozes off when it is paused. It reads at 16px in a sidebar, and at 200px it shows its fur.
+Agent tools show a lot of status: this sub-agent is thinking, that one needs approval, another just finished. Agent Avatar turns that status into a small soft toy that blinks, looks around, types while it works, leans over and waves for your attention, jumps when it is done and dozes off when it is paused. It reads at 16px in a sidebar, and at 200px it shows its fur.
 
 - **One tag, any framework.** A native custom element: plain HTML, React 19, Vue, Svelte, Solid, Angular.
-- **Real 3D, real materials.** Fur, wool, felt and knit, drawn live with WebGL2. Hover one and its head turns to you while the fluff trails behind. Press it and it gives way. Left alone it blinks and looks around at its own random moments.
+- **Real 3D, real materials.** Fur, wool, felt and knit, drawn live with WebGL2. Hover one and its eyes, then its head, then its body turn to you.
+- **It weighs something.** Press it and your finger leaves a dent, right there, while the rest of it leans away. It crouches before it jumps, its arms and ears arrive late, and when it twirls you see its back.
 - **Twelve colours.** Every character can wear any of them.
-- **Zero dependencies, 44 kB gzipped** for all 74 characters. No images or models to load.
-- **Made for lists of agents.** All avatars share one graphics context, draw only when something moved, take turns when many move at once, and stop when they scroll out of view.
-- **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still picture that does not follow, turn or blink.
+- **Zero dependencies, 66 kB gzipped** for all 74 characters. No images or models to load.
+- **Made for lists of agents.** All avatars share one graphics context, draw only as many pictures as a movement needs, take turns when many move at once, and stop when they scroll out of view.
+- **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still picture: only its face changes with the state. It does not follow, turn or blink.
 - **Typed.** TypeScript types, including the React JSX element.
 
 ## Install
@@ -67,12 +68,12 @@ export function AgentRow({ agent }) {
 
 | State | Look | Use it for |
 | --- | --- | --- |
-| `idle` | Blinks, breathes, looks around, hops now and then | Waiting for work |
-| `working` | Blue typing dots, eyes on the work | Running a task |
-| `attention` | Orange `!` badge, wide eyes, wiggles | Needs input or approval |
+| `idle` | Blinks, breathes, turns a little there and back, looks around | Waiting for work |
+| `working` | Blue typing dots, eyes on the work, hands typing, now and then a thought | Running a task |
+| `attention` | Orange `!` badge, wide eyes, leans over and waves, waits, asks again | Needs input or approval |
 | `done` | Green check badge, laughs, jumps, sparkles | Finished |
-| `sleeping` | Eyes closed, z z | Paused or switched off |
-| `error` | Red cross badge, worried, shivers | Failed |
+| `sleeping` | Eyes closed, sunk into itself, z z | Paused or switched off |
+| `error` | Red cross badge, worried, hangs its arms and sighs | Failed |
 
 Badge colours cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
 
@@ -175,17 +176,19 @@ Importing in Node or during SSR is safe. The element only renders in the browser
 
 - All avatars on a page share one WebGL2 context. Each shows its picture on a small canvas of its own.
 - A character's shape is worked out once and kept, so every other avatar of the same character reuses it.
-- A new picture is drawn only when the head, the face or the fluff moved. Between two moments nothing is drawn.
+- A picture is drawn only when something moved, and only as often as that needs: a jump or a touch gets every frame, work 30 a second, breathing 15. In a small list idle and sleeping avatars stand still between two moments, and nothing is drawn.
+- Two of the same character that do the same share one picture.
+- Pictures under 48px have no single hairs, which nobody could see, and cost far less.
 - When many move at once they take turns, within a budget per frame that follows the speed of the machine. In a list of hundreds, faces may update a little later; the page keeps scrolling.
 - One shared `IntersectionObserver` stops avatars off screen, and nothing happens in a hidden tab.
-- Hops, breaths, shadow, badges and sparkles are CSS and only animate `transform` and `opacity`.
+- Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`.
 - Lite mode (32px or smaller) fills the box with the toy, enlarges the face, and keeps badges still and sparkles away.
 
 ## Browser support
 
 Chrome and Edge 88+, Firefox 101+, Safari 16.4+.
 
-The toys need WebGL2. Without a graphics chip, on a virtual machine for example, heads do not turn; only the face changes, and the hops go on. Without WebGL2 there is a plain round friend in the right colour, with the same badges.
+The toys need WebGL2. Without a graphics chip, on a virtual machine for example, nobody moves; pose and face change with the state. Without WebGL2 there is a plain round friend in the right colour, with the same badges.
 
 ## Contributing
 

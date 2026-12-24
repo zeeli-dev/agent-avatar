@@ -1,4 +1,4 @@
-import { ball, limb, plush } from '../plush/plush.js';
+import { ball, heart, limb, plush } from '../plush/plush.js';
 
 export default plush({
   name: 'avo',
@@ -18,5 +18,7 @@ export default plush({
     limb([25, 66, 6], [14, 75, 12], 6, 5.5, { mat: 'wool', k: 5, pair: true }),
     ball([45, 102, 8], [10, 6, 12], { c: 'd', mat: 'felt', k: 1, pair: true }),
     limb([60, 12, 0], [62, 5, 0], 2.4, 2.8, { c: 'd', mat: 'felt', k: 1 }),
+    // Its back
+    heart([60, 72, -32.5], 9, 3, { c: 'd', mat: 'felt', k: 0.6, as: 'body', spin: [-4, 0, 0] }),
   ],
 });

@@ -1,6 +1,6 @@
 import { ball, drum, plush } from '../plush/plush.js';
 
-const dot = (at, r, pair = true) => ball(at, r, { c: '#fff4e2', mat: 'wool', fur: 4, k: 0.8, pair });
+const dot = (at, r, pair = true) => ball(at, r, { c: '#fff4e2', mat: 'wool', fur: 4, k: 0.8, pair, as: 'body' });
 
 export default plush({
   name: 'shroom',
@@ -21,6 +21,6 @@ export default plush({
     dot([42, 44, 41], [6.5, 6, 5]),
     dot([36, 25, -26], [9, 8, 7]),
     dot([64, 41, -42], [9, 8, 6], false),
-    ball([46, 103, 10], [10, 6, 12], { mat: 'felt', k: 1, pair: true }),
+    ball([46, 103, 10], [10, 6, 12], { mat: 'felt', k: 1, pair: true, as: 'foot' }),
   ],
 });

@@ -8,6 +8,7 @@ import { faceNumbers, mood } from '../src/plush/face.js';
 import { MATERIALS, MOST_COLORS, MOST_PARTS, pack } from '../src/plush/shapes.js';
 
 const all = Object.values(CHARACTERS);
+const MOTIONS = ['hop', 'waddle', 'heavy', 'rock', 'wobble', 'float', 'flutter', 'stiff'];
 const HEX = /^#[0-9a-f]{6}$/;
 
 test('registry is consistent', () => {
@@ -34,7 +35,7 @@ for (const c of all) {
     for (const key of ['title', 'description']) assert.ok(c[key], `missing ${key}`);
     assert.ok(COLORS[c.color], `colour ${c.color}`);
     assert.ok(COLORS[c.accent] || HEX.test(c.accent), `accent ${c.accent}`);
-    assert.ok(['hop', 'rock', 'wobble', 'float'].includes(c.motion), `motion ${c.motion}`);
+    assert.ok(MOTIONS.includes(c.motion), `motion ${c.motion}`);
 
     const packed = pack(c.parts);
     assert.ok(packed.count <= MOST_PARTS && packed.inks.length <= MOST_COLORS);

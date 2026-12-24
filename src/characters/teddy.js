@@ -5,6 +5,7 @@ export default plush({
   title: 'Teddy',
   set: 'characters',
   description: 'The bear you had as a child, now with commit rights.',
+  motion: 'waddle',
   color: 'cocoa',
   accent: 'cherry',
   face: { y: 43, gap: 16, size: 0.95, mouth: 62, smile: 'cat' },
@@ -19,8 +20,10 @@ export default plush({
     limb([36, 78, 4], [24, 91, 14], 8, 7, { mat: 'wool', k: 4, pair: true }),
     limb([42, 98, 8], [35, 98.5, 26], 9, 9, { mat: 'wool', k: 3, pair: true }),
     ball([34.5, 99, 35], [6.5, 6.5, 2.5], { c: '#ffe0b8', mat: 'felt', k: 0.8, pair: true }),
-    limb([57, 77, 30], [46, 76, 29], 2.6, 6, { c: 'd', mat: 'knit', k: 1, pair: true }),
+    limb([57, 77, 30], [46, 76, 29], 2.6, 6, { c: 'd', mat: 'knit', k: 1, pair: true, as: 'body' }),
     ball([60, 77, 31], [4, 4.6, 4], { c: 'd', mat: 'knit', k: 0.8 }),
     heart([85.5, 99, 37], 4.4, 2, { c: 'd', mat: 'felt', k: 0.5 }),
+    // Its back
+    ball([60, 93, -26.6], 7, { mat: 'wool', as: 'tail' }),
   ],
 });

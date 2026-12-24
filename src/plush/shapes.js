@@ -10,8 +10,10 @@
 //   pair   true draws a second one, mirrored left to right
 //   paint  true only colours what is already there, with an edge `soft` units wide
 //   cut    true carves it away
+//   as     which soft limb it belongs to: arm | ear | wing | tail | foot | hang (a scarf's end) | rotor
+//          (goes round) | body (keeps still). Worked out by itself (rig.js); say it only when that goes wrong. One word after a dash tells two apart: 'arm-back'
 
-const TYPES = { ball: 0, limb: 1, box: 2, ring: 3, star: 4, heart: 5, drum: 6 };
+export const TYPES = { ball: 0, limb: 1, box: 2, ring: 3, star: 4, heart: 5, drum: 6 };
 export const MATERIALS = ['fur', 'wool', 'felt', 'knit', 'smooth'];
 const LENGTH = { fur: 6, wool: 4.5, felt: 1.3, knit: 1, smooth: 0 };
 
@@ -21,7 +23,7 @@ const part = (
   at,
   size,
   extra,
-  { c = 'c', mat = 'fur', fur, k = 3, spin = [0, 0, 0], pair, paint, soft = 0, cut } = {},
+  { c = 'c', mat = 'fur', fur, k = 3, spin = [0, 0, 0], pair, paint, soft = 0, cut, as } = {},
 ) => ({
   type: TYPES[type],
   at,
@@ -34,6 +36,7 @@ const part = (
   spin,
   pair: !!pair,
   op: paint ? 2 : cut ? 1 : 0,
+  as,
 });
 
 /** A ball or an egg: r is one radius or [x, y, z]. */
@@ -51,7 +54,7 @@ export const heart = (at, r, depth, o) => part('heart', at, [r, depth, 0], 0, o)
 /** A cup, a cone or a drum: radius at the top and at the bottom, half its height, round edges. */
 export const drum = (at, [top, bottom, half], round, o) => part('drum', at, [top, bottom, half], round, o);
 
-const quaternion = ([x, y, z]) => {
+export const quaternion = ([x, y, z]) => {
   const [a, b, c] = [x, y, z].map((deg) => (deg * Math.PI) / 360);
   const [sa, sb, sc] = [a, b, c].map(Math.sin);
   const [ca, cb, cc] = [a, b, c].map(Math.cos);
@@ -67,14 +70,18 @@ const mirror = (p) => ({
   at: [120 - p.at[0], p.at[1], p.at[2]],
   size: p.type === TYPES.limb ? [120 - p.size[0], p.size[1], p.size[2]] : p.size,
   spin: [p.spin[0], -p.spin[1], -p.spin[2]],
+  mirrored: true,
 });
 
 export const MOST_PARTS = 40;
 export const MOST_COLORS = 10;
 
+/** Every part there is, the mirrored ones too. */
+export const spread = (parts) => parts.flat(3).flatMap((p) => (p.pair ? [p, mirror(p)] : [p]));
+
 /** Packs a character's parts into the numbers the shaders read. `inks` lists its colours in order. */
 export const pack = (parts) => {
-  const all = parts.flat(3).flatMap((p) => (p.pair ? [p, mirror(p)] : [p]));
+  const all = spread(parts);
   if (all.length > MOST_PARTS) throw new Error(`${all.length} parts, at most ${MOST_PARTS}`);
   const inks = ['c', 'd'];
   const [at, size, spin, more] = [0, 1, 2, 3].map(() => new Float32Array(MOST_PARTS * 4));
