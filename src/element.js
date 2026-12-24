@@ -12,7 +12,6 @@ import { COLORS } from './core/colors.js';
 import { Life } from './core/life.js';
 import { BADGES, SPARKS, STATES } from './core/parts.js';
 import { BASE } from './core/styles.js';
-import { able } from './plush/stage.js';
 
 const LITE_MAX = 32;
 
@@ -182,8 +181,7 @@ export class AgentAvatar extends Base {
     this.shadowRoot.replaceChildren(drawing());
     this.#root = this.shadowRoot.firstElementChild;
     this.#life = new Life(this.#root, this.#root.querySelector('.art'));
-    // Without graphics there is still somebody: a plain round friend in the right colour.
-    this.#root.toggleAttribute('data-plain', !able());
+    this.#life.plain();
   }
 
   /** Who it is, and in which colour. Somebody new pops in. */

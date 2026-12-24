@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-24
+
+### Fixed
+
+- Avatars were empty on many Android phones: the drawing programs asked for about 300 uniform vectors and five colours at once, and a phone only has to have 224 and four. A character's parts now come in a buffer, and nothing draws more than two colours at once. Every picture is the same as before, to the pixel.
+- Whenever a graphics chip refuses the programs, draws nothing or is lost for good, there is a plain friend instead of an empty space.
+- Where a graphics chip draws but hands an empty picture to the page, the pixels are read back.
+
+### Changed
+
+- The size budget is 68 kB gzipped, up from 66.
+
 ## [0.8.1] - 2026-12-24
 
 ### Fixed

@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/agent-avatar?color=f45120)](https://www.npmjs.com/package/agent-avatar)
-[![gzip size](https://img.shields.io/badge/gzip-66%20kB-6cb17b)](scripts/size.mjs)
+[![gzip size](https://img.shields.io/badge/gzip-67%20kB-6cb17b)](scripts/size.mjs)
 [![license](https://img.shields.io/badge/license-MIT-94999f)](LICENSE)
 
 [Docs and playground](https://avatars.zeeli.dev) · [Characters](#characters) · [Colours](#colours) · [API](#api) · [Contributing](CONTRIBUTING.md)
@@ -23,7 +23,7 @@ Agent tools show a lot of status: this sub-agent is thinking, that one needs app
 - **Real 3D, real materials.** Fur, wool, felt and knit, drawn live with WebGL2. Hover one and its eyes, then its head, then its body turn to you.
 - **It weighs something.** Press it and your finger leaves a dent, right there, while the rest of it leans away. It crouches before it jumps, its arms and ears arrive late, and when it twirls you see its back.
 - **Twelve colours.** Every character can wear any of them.
-- **Zero dependencies, 66 kB gzipped** for all 74 characters. No images or models to load.
+- **Zero dependencies, 67 kB gzipped** for all 74 characters. No images or models to load.
 - **Made for lists of agents.** All avatars share one graphics context, draw only as many pictures as a movement needs, take turns when many move at once, and stop when they scroll out of view.
 - **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still picture: only its face changes with the state. It does not follow, turn or blink.
 - **Typed.** TypeScript types, including the React JSX element.
