@@ -20,7 +20,6 @@ precision highp float;precision highp sampler3D;
 export const VERTEX = `#version 300 es
 void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}`;
 
-// The parts, and how far a point is from them.
 const PARTS = `
 uniform int uCount;uniform vec4 uAt[${MOST_PARTS}],uSize[${MOST_PARTS}],uSpin[${MOST_PARTS}],uMore[${MOST_PARTS}];
 vec3 unspin(vec4 q,vec3 v){vec3 u=-q.xyz;return v+2.*cross(u,cross(u,v)+q.w*v);}
@@ -121,7 +120,7 @@ uniform vec4 uFace;      // ink, and 1 when it glows
 uniform vec2 uGlint;     // where the lamp shows in the eyes
 uniform float uFang;
 
-// A turn is its axis, as long as the tangent of half its angle. That way it takes no sines.
+// A turn is its axis, as long as the tangent of half its angle.
 vec3 spun(vec3 w,vec3 v){vec3 c=cross(w,v);return v+(c+cross(w,c))*(2./(1.+dot(w,w)));}
 // From where a point is to where it was sewn: undo the head, then the sinking, then the finger.
 vec3 sewn(vec3 p){
@@ -139,12 +138,11 @@ vec3 sewn(vec3 p){
     if(l<w*1.7)poke=mix(poke,uSlid[i]+cross(uTipped[i],c),smoothstep(w*1.7,w,l));}
   return p+poke;}
 vec3 nodded,swayed;     // the turns that a limb was brought back with
-// The same for the nearest limb of a four, which is stiff from its joint on. Beyond its reach there is nothing of it.
+// The same for the nearest limb of a four, which is stiff from its joint on.
 vec3 swung(vec3 p,vec4 w,mat4x3 swing,mat4x3 roots,mat4x3 now,vec4 bent,vec4 joins,vec4 reach,out float soft,out float past){
   float all=dot(w,vec4(1))+1e-3;soft=dot(w,joins)/all+.01;
   nodded=-uHead*dot(w,bent)/all;swayed=-(swing*w);
   p=spun(nodded,p-now*w/all);past=length(p)-dot(w,reach)/all;
-  // Halfway between two limbs is neither of them.
   past=max(past,22.*(1.-max(max(w.x,w.y),max(w.z,w.w))/all)-1.);return spun(swayed,p)+roots*w/all;}
 vec3 cell(vec3 p){return clamp((p-${LOW})/${SPAN},.01,.99);}
 vec2 cloth(sampler3D block,vec3 p){
@@ -209,10 +207,9 @@ int stuffAt(vec3 p,vec3 root,int of){
   float best=1e3;int which=0;float wild=texture(uNoise,root*.05).g-.5;
   for(int i=0;i<uCount;i++){
     float op=uMore[i].w;if(op>.5&&op<1.5||op<.5&&(uLimb[i].x<.5?0:uLimb[i].x<4.5?1:2)!=of)continue;
-    vec3 far=p-uAt[i].xyz;if(dot(far,far)>uLimb[i].y)continue; // most parts are nowhere near
+    vec3 far=p-uAt[i].xyz;if(dot(far,far)>uLimb[i].y)continue;
     if(op>1.5){float e=part(i,root)+wild*min(uMore[i].y*.9,2.4),soft=uMore[i].x;
       if(soft>0.){blendInk=int(uMore[i].z)%16;blendBy=smoothstep(soft,-soft,e);}else if(e<.3)which=i;continue;}
-    // A part whose hairs do not reach this far cannot be what we see.
     float e=part(i,p);e+=6.*max(e-uMore[i].y-.3,0.);if(e<best+(uMore[i].x>1.?wild*2.:0.)){best=e;which=i;}
   }
   return int(uMore[which].z);}
@@ -250,7 +247,7 @@ void main(){
   float t=max(max(tl.x,tl.y),tl.z),end=min(min(th.x,th.y),th.z);
   float jit=fract(52.9829*fract(dot(pixel,vec2(.06711056,.00583715))));
   vec3 col=vec3(0);float a=0.;bool in_=false;vec3 n=vec3(0,0,1),nw=n;int ink=0,mat=0;float shade=1.,occ=1.,fuzz=1.;
-  float px=uTile.x,calm=smoothstep(.4,1.15,px); // few pixels: less grain
+  float px=uTile.x,calm=smoothstep(.4,1.15,px);
   for(int i=0;i<150&&t<end&&a<.985;i++){
     vec3 at_=ro+rd*t;vec2 b=body(at_);vec3 p=seam;int of=whose;float d=b.x,full=b.y;
     float front=0.,edge=99.;
@@ -264,20 +261,18 @@ void main(){
     float lock=reach>.5&&d<reach*1.2?texture(uNoise,p/(uHair*(full>5.?26.:18.))).r:.5;d+=(.5-lock)*reach*.75;
 #endif
     if(d>reach*COAT+.03){in_=false;t+=max((d-reach*COAT)*uCare,.12);continue;}
-    // Another part began: its hairs are longer, or shorter.
     if(!in_||abs(full-fuzz)>2.2){
       in_=true;bool edgy=between;vec3 turn1=first,turn2=second,k=KEY*uTurn,nm=vec3(1e-6);
       // One loop asks everything about the place: its slope, the light that other parts keep away, the dark of seams.
       float g=1.,u=5.,r=4.;occ=1.;
       for(int j=0;j<11;j+=j<4?1:ASKS){
         vec3 way=j<4?vec3(j==0||j==3,j==2||j==3,j==1||j==3)*2.-1.:j<8?nm*2.+k*u:nm*r;
-        vec2 to=body(at_+way*(j<4?.7:1.));float e=whose==of&&!edgy&&!between?to.x:to.x-to.y+full; // to a neighbour's coat, not to its skin
+        vec2 to=body(at_+way*(j<4?.7:1.));float e=whose==of&&!edgy&&!between?to.x:to.x-to.y+full;
         if(j<4){nm+=way*e;if(j==3)nm=normalize(nm);}
         else if(j<8){g=min(g,.5+.5*e/(u*.32));u*=ASKS>1?3.4:1.85;}
         else{occ-=max(0.,r-e)*(ASKS>1?1.3:.66)/r;r+=5.;}}
-      n=spun(turn2,spun(turn1,nm)); // the slope of the cloth as it was sewn, for the hairs
+      n=spun(turn2,spun(turn1,nm));
       nw=uTurn*nm;int s_=stuffAt(p,p-n*max(d,0.),of);ink=s_%16;mat=s_/16;shade=smoothstep(0.,1.,g);
-      // The floor keeps light away too.
       occ=clamp(occ,.15,1.)*mix(1.,smoothstep(-6.,26.,uFloor.x-(uTurn*at_+uMoved).y),.45*max(nw.y*.5+.5,0.));fuzz=full;
       if(reach>.5)t+=jit*.35;}
     float h=clamp(d/reach,0.,1.);
