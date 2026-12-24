@@ -1,4 +1,4 @@
-import { ball, limb, plush, ring } from '../plush/plush.js';
+import { ball, limb, plush, ring, star } from '../plush/plush.js';
 
 // A wavy arm: down, out, in and out again.
 const arm = (x, z, sway, o) => {
@@ -35,5 +35,7 @@ export default plush({
     arm(34, 10, 7, { fur: 3 }),
     arm(50, 18, 3, { c: 'd', mat: 'wool', fur: 3.5 }),
     arm(44, -16, -5, { c: 'd', mat: 'wool', fur: 3.5 }),
+    // Its back
+    star([60, 48, -37], 9, 3, 5, 0.42, { c: 'd', mat: 'felt', k: 0.6, as: 'body', spin: [-9, 0, 0] }),
   ],
 });

@@ -9,7 +9,7 @@ export default plush({
   description: 'A turtle who ships early by starting early.',
   color: 'lime',
   accent: 'aqua',
-  motion: 'rock',
+  motion: 'heavy',
   face: { y: 72, gap: 15.5, size: 1.08, mouth: 84 },
   parts: [
     ball([60, 54, -4], [46, 44, 34], { c: 'd', mat: 'knit' }),

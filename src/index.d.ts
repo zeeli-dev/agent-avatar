@@ -124,7 +124,7 @@ export const SETS: { id: AvatarSet; title: string }[];
 /** Light, main and deep shade of every colour. */
 export const COLORS: Record<AvatarColor, [string, string, string]>;
 export class AgentAvatar extends HTMLElement {
-  /** Says hello: a laugh, a wink, a twirl. The same as when the pointer arrives. */
+  /** Says hello: a laugh, a wink, a wave, a twirl. The same as when the pointer arrives. */
   greet(): void;
 }
 

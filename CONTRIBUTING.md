@@ -38,13 +38,16 @@ src/
   index.d.ts          public types, including the React JSX element
   element.js          the custom element
   core/colors.js      the palette: twelve colours, each light, main and deep
-  core/life.js        moments, springs, hellos, eyes that follow the pointer
+  core/life.js        moments, hellos, where it looks, and when a new picture is due
+  core/acting.js      what the body does in every state and moment
   core/parts.js       badges and sparkles
-  core/styles.js      shared CSS: badges, hops and breaths, lite mode
+  core/styles.js      shared CSS: badges, sparkles, lite mode
   plush/shapes.js     the parts a character is sewn from, and their materials
   plush/face.js       the expression of every state and moment
   plush/plush.js      what a character file imports
-  plush/shaders.js    the two programs: one bakes a shape, one draws it with its hair
+  plush/rig.js        finds the limbs among the parts, and their joints
+  plush/motion.js     the springs: weight, jumps, dents, limbs that hang
+  plush/shaders.js    the programs: one bakes a shape, one draws it with its hair, one draws it small
   plush/stage.js      the one graphics context every avatar shares
   characters/         one file per character, plus index.js (the registry)
 docs/                 docs site: index.html, app.js, styles.css, favicons, 404 page, _headers
@@ -73,7 +76,7 @@ export default plush({
   description: 'One eye, a lot of fluff, and it sees every typo.',
   color: 'grape',        // its own colour, from the palette
   accent: 'honey',       // its second colour: from the palette, or '#rrggbb'
-  motion: 'hop',         // how it works: hop, rock, wobble or float
+  motion: 'hop',         // how it is stuffed, see Motion below
   face: { y: 52, one: true, size: 1.7, eyes: 'pop', mouth: 82, smile: 'fang' },
   parts: [
     ball([60, 60, 0], [36, 38, 33], { fur: 13 }),
@@ -115,6 +118,9 @@ Every part takes the same options as its last argument:
 | `pair` | `true` sews a second one, mirrored left to right |
 | `paint` | `true` adds no shape and only colours the surface inside it: a belly, spots, stripes. `soft` makes its edge that many units wide |
 | `cut` | `true` carves the part away, for a bite or a hole |
+| `as` | Which limb it belongs to: `arm`, `ear`, `wing`, `tail`, `foot`, `hang` (the end of a scarf), `rotor`, or `body` for what must not move. A word after a dash keeps two apart: `'arm-back'` |
+
+Limbs are found by themselves: whatever sticks out far enough hangs on a joint where it leaves the body. Use `as` only when that goes wrong, or to keep a thing and the hand that holds it together. There can be eight limbs.
 
 Order matters: a part melts into, paints or cuts only what comes before it.
 
@@ -153,11 +159,38 @@ The face is laid on whatever is in front at that place. Make sure the surface th
 
 Big eyes, set fairly low and wide, on one big simple shape with tiny limbs: that reads at 16px and looks kind at any size.
 
+### Motion
+
+`motion` says how somebody is stuffed. All the rest, every state and every moment, comes from that.
+
+| `motion` | How it moves | Good for |
+| --- | --- | --- |
+| `hop` | Light on its feet | Most of them |
+| `waddle` | From one foot to the other | Penguins, ducks, bears |
+| `heavy` | Slow, low jumps, hard to stop | Turtles, melons, chests |
+| `rock` | Rolls over its round bottom | Balls and eggs |
+| `wobble` | Shakes for a while | Jelly and pudding |
+| `float` | Hangs in the air | Ghosts, planets, clouds |
+| `flutter` | Beats its wings when it works | Bats, bees, butterflies |
+| `stiff` | Quick, with small stops, and hardly dents | Everything with a screen |
+
+The rules, for new characters and for new acting:
+
+1. **Nothing moves the finished picture.** No CSS on the figure. A movement that is not in the scene looks like paper.
+2. **Say what it wants, not where it is.** `core/acting.js` gives aims; the springs in `plush/motion.js` get there, late and a little too far. Never write a curve that ends in a pose.
+3. **It hardly squashes.** Stuffing gives 7% at most. Everything else is weight: it sinks onto its feet, leans forward, shifts to one side.
+4. **Hard things stay whole.** Eyes, noses, buttons and screens ride on the soft body. They never bend, and no hair grows over them.
+5. **Every movement has a cause and an order.** Down before up. Eyes, head, body. The body, then the arms, then the tip of the scarf.
+6. **One settle.** It swings back once and is still.
+7. **Calm is the default.** In a list of thirty nobody fidgets. Below 33px somebody idle only blinks.
+8. **It has a back.** It twirls, so put something there.
+
 ### Looking at it
 
 Run `pnpm dev`, pick the character in the playground and check:
 
 - **Turned.** Move the pointer to every side of the big one, and press it. Nothing may float, poke through or slide off.
+- **All the way round.** Wait for a twirl, or call `greet()` until it comes. The back is part of the toy.
 - **All six states.** Closed eyes and the open mouth need room too.
 - **Small.** 16px and 28px, in the dark and the light theme. You should know who it is by its outline.
 - **Other colours.** `cloud`, `honey` and `indigo` find most mistakes.

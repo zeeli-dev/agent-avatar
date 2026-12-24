@@ -5,7 +5,7 @@ const spike = (round, up) => {
   const [r, u] = [round, up].map((deg) => (deg * Math.PI) / 180);
   const out = [Math.sin(r) * Math.cos(u), -Math.sin(u), Math.cos(r) * Math.cos(u)];
   const at = (far) => out.map((v, i) => [60, 61, 0][i] + v * far * [1, 1, 0.88][i]);
-  return limb(at(38), at(53), 5.5, 1.8, { c: 'd', mat: 'felt', k: 2, pair: true });
+  return limb(at(38), at(53), 5.5, 1.8, { c: 'd', mat: 'felt', k: 2, pair: true, as: 'body' });
 };
 
 export default plush({
@@ -32,7 +32,7 @@ export default plush({
       [126, 8],
       [140, -30],
     ].map(([r, u]) => spike(r, u)),
-    ball([13, 64, 4], [9, 7, 3.5], { c: 'd', mat: 'felt', k: 2, spin: [0, 20, 28], pair: true }),
-    ball([60, 58, -39], [3.4, 16, 8], { c: 'd', mat: 'felt', k: 3 }),
+    ball([13, 64, 4], [9, 7, 3.5], { c: 'd', mat: 'felt', k: 2, spin: [0, 20, 28], pair: true, as: 'arm' }),
+    ball([60, 58, -39], [3.4, 16, 8], { c: 'd', mat: 'felt', k: 3, as: 'tail' }),
   ],
 });

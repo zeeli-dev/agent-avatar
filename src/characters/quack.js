@@ -9,6 +9,7 @@ export default plush({
   description: 'The rubber duck, gone fluffy. Listens to your code and never interrupts.',
   color: 'honey',
   accent: 'cherry',
+  motion: 'waddle',
   face: { y: 41, gap: 17, size: 1.05, mouth: 57.5 },
   parts: [
     ball([60, 80, -2], [33, 24, 30], { fur: 8 }),

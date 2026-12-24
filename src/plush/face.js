@@ -18,8 +18,8 @@ const FACES = {
     bend: 1.6,
     open: 0,
     brow: 1,
-    inner: 0.6,
-    outer: -1.2,
+    inner: -0.4,
+    outer: -0.4,
   },
   attention: {
     left: 1,
@@ -66,7 +66,7 @@ const blushOn = (color) => BLUSH[color] ?? '#ff5f93';
 const EYES = { dot: 0, pop: 1, led: 0 };
 
 /** Where a character's face sits and what it is made of, with everything it left out filled in. */
-const placed = (at) => {
+export const placed = (at) => {
   const led = at.eyes === 'led';
   const whole = { x: 60, y: 52, gap: 16, size: 1, eyes: 'dot', one: false, smile: 'smile', cheeks: true, brow: true };
   return { ...whole, mouth: (at.y ?? whole.y) + 13, ink: led ? '#9bfff0' : INK, led, ...at };
@@ -91,6 +91,6 @@ export const faceNumbers = (at, color, m, [x, y] = [0, 0], grown = 1) => {
     uBrow: [face.mouth && face.brow ? m.brow : 0, m.inner, m.outer, smile === 'cat' ? 1 : 0],
     uCheek: cheekOf(face, color),
     uFace: [...rgb(face.ink), led ? 1 : 0],
-    uFang: smile === 'fang' ? 1 : 0,
+    uFang: [smile === 'fang' ? 1 : 0],
   };
 };

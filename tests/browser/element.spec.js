@@ -1,6 +1,6 @@
 import { expect, test } from './fixtures.js';
 
-const HELLO = /laugh|wink|wow|twirl/;
+const HELLO = /laugh|wink|wow|wave|twirl/;
 // Keeps every moment an avatar has from now on: a hello is over in a second.
 const listen = (page, selector = 'agent-avatar') =>
   page.evaluate((selector) => {
@@ -165,6 +165,8 @@ const moments = async (lib, attrs, style = '') => {
 
 test('an awake avatar has its moments, small ones too', async ({ lib }) => {
   await lib.evaluate(() => {
+    // Left to chance it may only glance around for longer than a test waits.
+    Math.random = () => 0.1;
     document.body.innerHTML = '<agent-avatar variant="bloop" size="24"></agent-avatar>';
   });
   await listen(lib);
@@ -219,8 +221,10 @@ test('area: hovering the card counts, and a new parent takes over', async ({ lib
   await at('one');
   await expect.poll(() => acts(lib)).toMatch(HELLO);
   await lib.evaluate(() => document.getElementById('two').append(document.querySelector('agent-avatar')));
-  // The hello is over, and leaving the old card or coming back to it means nothing any more.
-  await lib.waitForTimeout(1200);
+  // Once the hello is over, leaving the old card or coming back to it means nothing any more.
+  await expect
+    .poll(() => lib.evaluate(() => document.querySelector('agent-avatar').shadowRoot.firstElementChild.dataset.act))
+    .toBeUndefined();
   await lib.evaluate(() => (document.querySelector('agent-avatar').acts.length = 0));
   await at('two');
   await expect.poll(() => acts(lib)).toMatch(HELLO);
@@ -240,6 +244,23 @@ test('without graphics there is a plain friend, and no error', async ({ page }) 
     }),
   ).toEqual([true, true]);
   expect(errors).toEqual([]);
+});
+
+test('a page without an avatar never touches the graphics chip', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.contexts = [];
+    const make = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      contexts.push(kind);
+      return make.call(this, kind, ...rest);
+    };
+  });
+  await page.goto('/tests/browser/blank.html');
+  await page.evaluate(() => import('/src/index.js'));
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => contexts)).toEqual([]);
+  await page.evaluate(() => document.body.append(document.createElement('agent-avatar')));
+  await expect.poll(() => page.evaluate(() => contexts)).toContain('webgl2');
 });
 
 test('a lost graphics chip comes back with every picture', async ({ lib }) => {
@@ -279,6 +300,44 @@ test('says hello in a different way each time', async ({ lib }) => {
     });
   });
   for (const [i, act] of seen.entries()) if (i) expect(act).not.toBe(seen[i - 1]);
+});
+
+// Follows the picture for a while: how often it was drawn, and whether CSS ever moved it.
+const film = (page, attrs, seconds = 2) =>
+  page.evaluate(
+    async ({ attrs, seconds }) => {
+      document.body.innerHTML = '';
+      const all = attrs.map((one) => {
+        const a = document.createElement('agent-avatar');
+        for (const [k, v] of Object.entries(one)) a.setAttribute(k, v);
+        document.body.append(a);
+        return a;
+      });
+      const root = (a) => a.shadowRoot.firstElementChild;
+      while (all.some((a) => !root(a).hasAttribute('data-drawn'))) await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 2500));
+      let drawn = 0;
+      const draw = CanvasRenderingContext2D.prototype.drawImage;
+      CanvasRenderingContext2D.prototype.drawImage = function (...rest) {
+        drawn++;
+        return draw.apply(this, rest);
+      };
+      await new Promise((r) => setTimeout(r, seconds * 1000));
+      const art = all[0].shadowRoot.querySelector('.art');
+      return { drawn: drawn / seconds, moved: art.getAnimations().length, transform: getComputedStyle(art).transform };
+    },
+    { attrs, seconds },
+  );
+
+test('everything moves in the scene: CSS never touches the picture', async ({ lib }) => {
+  const { drawn, ...css } = await film(lib, [{ variant: 'teddy', state: 'working' }]);
+  expect(css).toEqual({ moved: 0, transform: 'none' });
+  // At work it takes 30 pictures a second. Without a graphics chip, as in CI, only a glance takes one.
+  expect(drawn).toBeLessThan(45);
+});
+
+test('asleep in a list nobody is drawn again', async ({ lib }) => {
+  expect((await film(lib, [{ variant: 'teddy', state: 'sleeping' }])).drawn).toBe(0);
 });
 
 test('reaching its card with the keyboard says hello too', async ({ lib }) => {

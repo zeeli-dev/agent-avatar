@@ -1,6 +1,6 @@
 import { ball, plush, ring } from '../plush/plush.js';
 
-const moon = (at, r, c) => ball(at, r, { c, fur: 3, k: 0.5 });
+const moon = (at, r, c) => ball(at, r, { c, fur: 3, k: 0.5, as: 'body' });
 const cloud = (at, r, c) => ball(at, r, { c, fur: 8, paint: true });
 
 export default plush({
@@ -14,14 +14,14 @@ export default plush({
   resting: 'float',
   face: { y: 54, gap: 16, size: 1.15, mouth: 67 },
   parts: [
-    ball([60, 59, 0], [35, 35, 32], { fur: 8 }),
+    ball([60, 59, 0], [35, 35, 32], { fur: 5.5 }),
     cloud([42, 34, 20], [22, 9, 26], '#ff7ac5'),
     cloud([52, 27, 16], [18, 6, 24], 'd'),
     cloud([84, 80, 14], [22, 10, 24], '#ff7ac5'),
     cloud([74, 89, 14], [18, 6, 22], 'd'),
     cloud([72, 42, -26], [22, 10, 14], '#ff7ac5'),
     cloud([52, 58, -30], [20, 8, 10], 'd'),
-    ring([60, 61, 0], 46, 1.8, { c: '#ffffff', mat: 'knit', k: 0.5, spin: [55, 0, -14] }),
+    ring([60, 61, 0], 46, 1.8, { c: '#ffffff', mat: 'knit', k: 0.5, spin: [55, 0, -14], as: 'body' }),
     moon([105, 53.5, 5], 7, 'd'),
     moon([100, 67, 22], 4, '#ffcb29'),
     moon([86.5, 78.5, 33.5], 5.5, '#ff7ac5'),

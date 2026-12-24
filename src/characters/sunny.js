@@ -6,6 +6,7 @@ const ray = (deg, i) =>
     c: i % 2 ? 'c' : 'd',
     mat: 'felt',
     k: 1.5,
+    as: 'body',
   });
 
 export default plush({
@@ -21,8 +22,15 @@ export default plush({
     ...[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(ray),
     ball([60, 58, 0], [34, 34, 32], { mat: 'fur', fur: 7, k: 1 }),
     // Sunglasses, pushed up
-    ball([47, 36, 27], [10, 7.5, 4], { c: 'd', mat: 'felt', k: 1, spin: [38, -14, -6], pair: true }),
-    ball([47, 35, 29.5], [7.5, 5.2, 4], { c: '#2b2150', mat: 'smooth', k: 0.5, spin: [38, -14, -6], pair: true }),
-    limb([53, 34, 32], [67, 34, 32], 2, 2, { c: 'd', mat: 'felt', k: 1 }),
+    ball([47, 36, 27], [10, 7.5, 4], { c: 'd', mat: 'felt', k: 1, spin: [38, -14, -6], pair: true, as: 'body' }),
+    ball([47, 35, 29.5], [7.5, 5.2, 4], {
+      c: '#2b2150',
+      mat: 'smooth',
+      k: 0.5,
+      spin: [38, -14, -6],
+      pair: true,
+      as: 'body',
+    }),
+    limb([53, 34, 32], [67, 34, 32], 2, 2, { c: 'd', mat: 'felt', k: 1, as: 'body' }),
   ],
 });

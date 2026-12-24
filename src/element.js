@@ -2,10 +2,10 @@
 //
 // Performance model:
 // - The figure is a picture on a canvas, drawn by one shared graphics context (plush/stage.js) and only
-//   when something about it moved. Off screen nothing is drawn.
-// - Hops, breaths, shadow, badges and sparkles are HTML layers animating only transform and opacity,
-//   so they run on the compositor with no repaint.
-// - size <= 32 enables lite mode (see core/styles.js).
+//   when something about it moved. Off screen nothing is drawn. Every movement happens in the scene, never
+//   to the finished picture.
+// - Badges and sparkles are HTML layers animating only transform and opacity.
+// - size <= 32 enables lite mode: a closer camera, a bigger face, and no breathing.
 
 import { CHARACTERS, VARIANTS } from './characters/index.js';
 import { COLORS } from './core/colors.js';
@@ -33,9 +33,7 @@ sheet?.replaceSync(BASE);
 let template;
 const drawing = () => {
   template ??= Object.assign(document.createElement('template'), {
-    innerHTML:
-      `<div class="root" role="img"><div class="shadow"></div><div class="bob"><div class="squash">` +
-      `<canvas class="art" aria-hidden="true"></canvas></div>${BADGES}</div>${SPARKS}</div>`,
+    innerHTML: `<div class="root" role="img"><canvas class="art" aria-hidden="true"></canvas>${BADGES}${SPARKS}</div>`,
   });
   return template.content.cloneNode(true);
 };
@@ -61,6 +59,7 @@ const reducedMotion = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-r
 const Base = typeof HTMLElement === 'undefined' ? class {} : HTMLElement;
 
 const HEARD = ['pointerenter', 'pointermove', 'pointerleave', 'pointerdown', 'pointerup', 'pointercancel', 'focusin'];
+const GONE = ['pointerleave', 'pointerup', 'pointercancel'];
 
 const put = (dataset, name, value) => {
   if (value) dataset[name] = value;
@@ -116,29 +115,43 @@ export class AgentAvatar extends Base {
     return !!this.#life && this.#life.state !== 'sleeping' && !reducedMotion?.matches;
   }
 
-  /** The pointer over the avatar (or its `area`): it greets, turns towards it and gives way when pressed. */
+  /** The pointer over the avatar (or its `area`): it greets, turns towards it and gives way where it is pressed. */
   handleEvent(e) {
-    if (!this.#lively) return;
     const life = this.#life;
+    if (!life || reducedMotion?.matches) return;
     // Reached with the keyboard: a hello, and nothing to look at.
-    if (e.type === 'focusin') return e.target.matches?.(':focus-visible') ? this.greet() : undefined;
-    if (e.type === 'pointerenter') this.greet();
-    if (e.type === 'pointerleave') {
-      life.near = false;
-      life.squeeze(0);
+    if (e.type === 'focusin') {
+      if (e.target.matches?.(':focus-visible')) this.greet();
+      return;
+    }
+    // Asleep it is still soft.
+    const poked = this.#press(e);
+    if (this.#lively) this.#meet(e, poked);
+  }
+
+  /** A finger comes, moves or goes. Returns whether it just let go. */
+  #press({ type, clientX, clientY }) {
+    const life = this.#life;
+    const goes = GONE.includes(type);
+    const poked = goes && life.finger;
+    if (poked) life.touch(false);
+    else if (type === 'pointerdown' || (life.finger && !goes)) life.touch(true, clientX, clientY);
+    return poked;
+  }
+
+  #meet({ type, clientX, clientY }, poked) {
+    const life = this.#life;
+    life.near = type !== 'pointerleave';
+    if (!life.near) {
       if (!life.watching) life.lookAhead();
       return;
     }
-    if (e.type === 'pointerdown') life.squeeze(1);
-    if (e.type === 'pointerup' || e.type === 'pointercancel') {
-      life.squeeze(0);
-      life.act('laugh');
-    }
-    life.near = true;
-    life.lookAt(e.clientX, e.clientY);
+    if (type === 'pointerenter') this.greet();
+    if (poked) life.act('laugh');
+    life.lookAt(clientX, clientY);
   }
 
-  /** Says hello: a laugh, a wink, a twirl. The pointer arriving does this; call it yourself for the same. */
+  /** Says hello: a laugh, a wink, a wave, a twirl. The pointer arriving does this; call it yourself for the same. */
   greet() {
     if (this.#lively) this.#life.hello();
   }
@@ -175,15 +188,13 @@ export class AgentAvatar extends Base {
 
   /** Who it is, and in which colour. Somebody new pops in. */
   #dress() {
-    const { dataset, style } = this.#root;
+    const { style } = this.#root;
     const life = this.#life;
     const variant = this.getAttribute('variant');
     const character = CHARACTERS[VARIANTS.includes(variant) ? variant : 'mochi'];
     const named = this.getAttribute('color');
     const color = COLORS[named] ? named : undefined;
     const met = !!life.character;
-    put(dataset, 'm', character.motion);
-    put(dataset, 'r', character.resting);
     if (life.dress(character, color) && met && !reducedMotion?.matches) life.act('pop');
     for (const [i, hex] of COLORS[color ?? character.color].entries()) style.setProperty(`--c${i + 1}`, hex);
   }

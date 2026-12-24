@@ -15,8 +15,8 @@ export default plush({
     ball([57, 29, 0], [60, 3.4, 60], { c: 'bubblegum', mat: 'wool', fur: 5, paint: true, spin: [0, 0, -14] }),
     ball([64, 86, 0], [60, 4, 60], { c: 'bubblegum', mat: 'wool', fur: 5, paint: true, spin: [0, 0, -14] }),
     // The ring: a big felt collar with a woolly hem.
-    ball([60, 65, 0], [53, 4, 42], { c: 'd', mat: 'felt', k: 0.8, spin: [-20, 0, -14] }),
+    ball([60, 65, 0], [53, 4, 42], { c: 'd', mat: 'felt', k: 0.8, spin: [-20, 0, -14], as: 'body' }),
     ball([60, 65, 0], [45, 9, 36], { c: 'tangerine', mat: 'felt', paint: true, spin: [-20, 0, -14] }),
-    ball([102, 46, 12], 7, { c: '#ffffff', mat: 'wool', fur: 3, k: 1 }),
+    ball([102, 46, 12], 7, { c: '#ffffff', mat: 'wool', fur: 3, k: 1, as: 'body' }),
   ],
 });

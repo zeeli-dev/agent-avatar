@@ -1,6 +1,6 @@
 {
   "name": "agent-avatar",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "Plush avatars for AI agents, drawn live in 3D. One zero-dependency web component, 74 characters, six states, twelve colours.",
   "keywords": [
     "avatar",
