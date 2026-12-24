@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-24
+
+### Fixed
+
+- An avatar whose picture is exactly 300 device pixels wide (208px on an ordinary screen) was drawn twice as tall as its box and cut off. A new canvas is 300 by 150, and only its width was compared.
+
 ## [0.8.0] - 2026-12-24
 
 The toys have weight now. The shapes were 3D, but they still moved like drawings: CSS stretched, tilted and shifted the finished picture. All of that is gone. Whatever moves, moves in the scene, on springs that know gravity, and the attributes, states and exports are the same as before.
