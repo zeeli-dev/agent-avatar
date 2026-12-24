@@ -1,55 +1,39 @@
-import { DEFS, eye, INK } from '../core/parts.js';
+import { ball, box, limb, plush, ring } from '../plush/plush.js';
 
-// Loan shark in shades and a gold chain. Counts cash while working, lowers the shades for attention.
-export default {
+const LENS = { c: '#1d1733', mat: 'smooth', k: 0.6 };
+const GOLD = '#ffc21f';
+const tooth = (x, z, c = '#ffffff') => limb([x, 65, z], [x, 57.5, z + 1], 4, 0.8, { c, mat: 'felt', k: 0.8 });
+const gill = (y) =>
+  limb([25, y, 14], [29, y + 8, 14], 1.8, 1.8, { c: '#146fe6', mat: 'felt', paint: true, pair: true });
+
+export default plush({
   name: 'chomp',
   title: 'Chomp',
   set: 'edgy',
-  description: 'Shark in shades with a gold grill. Counts cash while working, lowers the shades for input.',
-  svg: `
-<defs>${DEFS}
-  <radialGradient id="ch-skin" cx="38%" cy="28%" r="85%"><stop offset="0" stop-color="#b9e0ff"/><stop offset=".5" stop-color="#5f9fd6"/><stop offset="1" stop-color="#2c5d8f"/></radialGradient>
-  <radialGradient id="ch-gold" cx="35%" cy="30%" r="75%"><stop offset="0" stop-color="#fff3b0"/><stop offset=".5" stop-color="#ffcc33"/><stop offset="1" stop-color="#c98f00"/></radialGradient>
-</defs>
-<path d="M54 28l12-20 4 22z" fill="url(#ch-skin)"/>
-<g class="fin-l"><path d="M30 78q-14 4-16 16q10-4 18-6z" fill="#3f7fb8"/></g>
-<g class="fin-r"><path d="M90 78q14 4 16 16q-10-4-18-6z" fill="#3f7fb8"/></g>
-<ellipse cx="48" cy="104" rx="8" ry="3.5" fill="#2c5d8f"/><ellipse cx="72" cy="104" rx="8" ry="3.5" fill="#2c5d8f"/>
-<path d="M60 18C84 30 94 60 92 84c-2 14-14 20-32 20S30 98 28 84C26 60 36 30 60 18Z" fill="url(#ch-skin)"/>
-<ellipse cx="60" cy="88" rx="24" ry="16" fill="#eef4fa"/>
-<path d="M84 64q-3 5 0 10M88 66q-3 4 0 8" stroke="#2c5d8f" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".5"/>
-<ellipse cx="46" cy="38" rx="10" ry="5" transform="rotate(-40 46 38)" fill="url(#hl)" opacity=".7"/>
-<g class="st s-attention">${eye(48, 54, 4.4, 5.4)}${eye(72, 54, 4.4, 5.4)}</g>
-<g class="st s-idle s-working s-done">
-  <path d="M43 79q17 12 34 0z" fill="${INK}"/>
-  <path d="M45 79.6l3 3 3-3 3 3 3-3 3 3 3-3 3 3 3-3 3 3 3-3" stroke="#fff" stroke-width="1.4" fill="none" stroke-linejoin="round"/>
-  <rect x="60.5" y="79.6" width="4.4" height="3.4" rx=".8" fill="url(#ch-gold)"/>
-</g>
-<g class="st s-attention"><ellipse cx="60" cy="86" rx="3" ry="3.4" fill="${INK}"/></g>
-<g class="shades">
-  <path d="M33 52h54v5c0 8-5 12-13 12h-3c-6 0-9-4-10-9-1 5-4 9-10 9h-3c-10 0-15-4-15-12z" fill="#111318"/>
-  <path d="M37 59h17M66 59h17" style="stroke:var(--glow)" stroke-width="1.6" stroke-linecap="round" opacity=".7"/>
-  <path d="M39 55.5l6-1.5M69 55.5l6-1.5" stroke="#fff" stroke-opacity=".7" stroke-width="1.6" stroke-linecap="round"/>
-</g>
-<path d="M38 94q22 12 44 0" stroke="#ffcc33" stroke-width="3" fill="none" stroke-dasharray="3 1.6" stroke-linecap="round"/>
-<circle cx="60" cy="101.5" r="5" fill="url(#ch-gold)"/><path class="bling" d="M58 99.5l1 1" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>
-<g class="st s-working">
-  <rect x="92" y="92" width="22" height="10" rx="2" fill="#3a9a4c"/><rect x="92" y="88" width="22" height="10" rx="2" fill="#4caf50"/>
-  <g class="bill"><rect x="92" y="84" width="22" height="10" rx="2" fill="#6fd184"/><circle cx="103" cy="89" r="2.6" fill="#3a9a4c"/></g>
-</g>`,
-  css: `
-.fin-l{transform-origin:30px 80px}.fin-r{transform-origin:90px 80px}
-.shades{transition:transform .35s cubic-bezier(.3,1.5,.5,1)}
-.bill{transform-origin:92px 89px}
-.bling{transform-box:fill-box;transform-origin:center}
-[data-s=idle] .bob{animation:ch-swag 2.4s ease-in-out infinite}
-[data-s=working] .bill{animation:ch-count .5s ease-in infinite}
-[data-s=working] .fin-r{animation:ch-fin .25s ease-in-out infinite alternate}
-[data-s=attention] .bob{animation:none}
-[data-s=attention] .shades{transform:translateY(13px)}
-[data-s=done] .bling{animation:twinkle 1s ease-in-out infinite}
-[data-s=done] .fin-l{animation:ch-fin .3s ease-in-out infinite alternate}
-@keyframes ch-swag{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(3deg)}}
-@keyframes ch-count{0%{transform:rotate(0);opacity:1}100%{transform:rotate(-70deg) translateY(-4px);opacity:0}}
-@keyframes ch-fin{to{transform:rotate(-14deg)}}`,
-};
+  description: 'Loan shark with shades up top, a gold chain and one gold tooth. Bites bugs, not people.',
+  color: 'sky',
+  accent: 'cherry',
+  face: { y: 49, gap: 19, size: 1, mouth: 70 },
+  parts: [
+    ball([60, 62, 0], [40, 41, 33], { fur: 3 }),
+    limb([60, 30, -6], [60, 9, -21], 12, 3, { fur: 2.6, k: 5 }),
+    ball([60, 86, 18], [36, 30, 28], { c: 'cloud', fur: 3, paint: true }),
+    limb([28, 72, 0], [9, 91, 8], 10, 3, { fur: 3, k: 4, pair: true }),
+    limb([60, 90, -24], [60, 88, -36], 11, 5, { fur: 3, k: 5 }),
+    limb([60, 88, -36], [76, 72, -40], 6, 2.5, { fur: 2.6, k: 3, pair: true }),
+    tooth(36.5, 25),
+    tooth(46, 29.5),
+    tooth(55.3, 31.5),
+    tooth(64.7, 31.5),
+    tooth(74, 29.5, GOLD),
+    tooth(83.5, 25),
+    box([46, 23, 18], [11.5, 6.6, 2.6], 2.6, { ...LENS, spin: [-34, -14, -4], pair: true }),
+    limb([56, 22, 20], [64, 22, 20], 2, 2, LENS),
+    limb([35, 24, 15], [26, 32, -4], 2, 2, { ...LENS, pair: true }),
+    ring([60, 77, 1], 35, 2.8, { c: GOLD, mat: 'knit', k: 0.8, spin: [64, 0, 0] }),
+    ball([60, 96, 29], [6.4, 6.4, 3], { c: GOLD, mat: 'felt', k: 0.8 }),
+    ball([43, 104, 11], [13, 5.5, 14], { mat: 'felt', k: 1, pair: true }),
+    gill(62),
+    gill(69),
+  ],
+});

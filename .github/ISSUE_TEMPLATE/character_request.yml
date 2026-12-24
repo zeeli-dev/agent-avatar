@@ -1,5 +1,5 @@
 name: Character idea
-description: Pitch a new character and how it acts in each state.
+description: Pitch a new character and what it is made of.
 labels: [character]
 body:
   - type: input
@@ -10,18 +10,14 @@ body:
     validations:
       required: true
   - type: textarea
-    id: states
+    id: looks
     attributes:
-      label: Behavior per state
-      value: |
-        - idle:
-        - working:
-        - attention:
-        - done:
+      label: What it is made of
+      description: Its shape, its materials (fur, wool, felt, knit), its colours and the one detail only this character has.
     validations:
       required: true
   - type: dropdown
     id: set
     attributes:
       label: Set
-      options: [Abstract, Characters, Party crew, Wild bunch, Edgy crew, New set]
+      options: [Jellies, Fruit bowl, Sweet shop, Little bots, Reef, Tiny monsters, Sky, Garden, Old friends, Party crew, Wild bunch, Edgy crew, New set]

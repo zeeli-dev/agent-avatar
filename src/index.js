@@ -7,6 +7,7 @@
 import { AgentAvatar } from './element.js';
 
 export { CHARACTERS, SETS, VARIANTS } from './characters/index.js';
+export { COLORS } from './core/colors.js';
 export { STATES } from './core/parts.js';
 export { AgentAvatar } from './element.js';
 
