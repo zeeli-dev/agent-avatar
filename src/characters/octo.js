@@ -1,40 +1,34 @@
-import { DEFS, face } from '../core/parts.js';
+import { ball, drum, limb, plush } from '../plush/plush.js';
 
-// Octopus multitasker. Juggles tasks while working, flails for attention.
-export default {
+const arm = (a, b, c, z) => [
+  limb([...a, z[0]], [...b, z[1]], 7, 6, { fur: 4, k: 5, pair: true }),
+  limb([...b, z[1]], [...c, z[2]], 6, 3.4, { fur: 4, k: 2, pair: true }),
+];
+const sucker = (at) => ball(at, [3, 3, 2], { c: 'cloud', mat: 'felt', k: 0.5, pair: true });
+
+export default plush({
   name: 'octo',
   title: 'Octo',
   set: 'party',
-  description: 'Octopus multitasker. Juggles tasks while working, flails its tentacles for input.',
-  svg: `
-<defs>${DEFS}
-  <radialGradient id="oc-skin" cx="38%" cy="28%" r="85%"><stop offset="0" stop-color="#ffd0ea"/><stop offset=".5" stop-color="#ff72b6"/><stop offset="1" stop-color="#c02f7a"/></radialGradient>
-</defs>
-<g class="st s-working">
-  <g class="juggle">
-    <circle cx="71" cy="13" r="4" fill="#ffd23f"/><circle cx="54.5" cy="22.5" r="4" fill="#4ecdc4"/><circle cx="54.5" cy="3.5" r="4" fill="#7c5cff"/>
-  </g>
-</g>
-<g stroke="#ff5fa8" stroke-width="8.5" fill="none" stroke-linecap="round">
-  <path class="tt" d="M33 72q-4 16-12 20q-5 2-4-3"/><path class="tt" d="M44 78q-2 16-8 22q-4 3-5-1"/>
-  <path class="tt" d="M55 80q0 14-4 22"/><path class="tt" d="M65 80q0 14 4 22"/>
-  <path class="tt" d="M76 78q2 16 8 22q4 3 5-1"/><path class="tt" d="M87 72q4 16 12 20q5 2 4-3"/>
-</g>
-<path d="M24 60C24 36 40 22 60 22s36 14 36 38c0 16-12 24-36 24S24 76 24 60Z" fill="url(#oc-skin)"/>
-<circle cx="80" cy="38" r="4" fill="#ffe0f0" opacity=".6"/><circle cx="87" cy="50" r="2.5" fill="#ffe0f0" opacity=".6"/><circle cx="76" cy="30" r="1.8" fill="#ffe0f0" opacity=".6"/>
-<ellipse cx="44" cy="36" rx="13" ry="7" transform="rotate(-30 44 36)" fill="url(#hl)" opacity=".8"/>
-${face(56)}`,
-  css: `
-.tt{transform-box:fill-box;transform-origin:50% 0}
-.juggle{transform-origin:60px 13px}
-.root .tt:nth-child(even){animation-direction:alternate-reverse}
-[data-s=idle] .tt{animation:oc-wave 1.6s ease-in-out infinite alternate}
-[data-s=idle] .squash{animation:breathe 3.2s ease-in-out infinite}
-[data-s=working] .tt{animation:oc-wave .4s ease-in-out infinite alternate}
-[data-s=working] .juggle{animation:spin 1.1s linear infinite}
-[data-s=working] .bob{animation:float 1.1s ease-in-out infinite}
-[data-s=attention] .tt{animation:oc-flail .22s ease-in-out infinite alternate}
-[data-s=done] .tt{animation:oc-wave .7s ease-in-out infinite alternate}
-@keyframes oc-wave{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
-@keyframes oc-flail{from{transform:rotate(-18deg)}to{transform:rotate(18deg)}}`,
-};
+  description: 'Octopus multitasker. Eight arms, and room for one more task.',
+  color: 'bubblegum',
+  accent: 'honey',
+  motion: 'wobble',
+  face: { y: 58, gap: 18, size: 1.15, mouth: 72 },
+  parts: [
+    ball([60, 54, 0], [37, 32, 32], { fur: 5 }),
+    arm([38, 78], [22, 92], [9, 82], [4, 6, 8]),
+    arm([50, 82], [42, 100], [28, 104], [16, 22, 24]),
+    arm([42, 78], [30, 98], [16, 104], [-12, -20, -22]),
+    arm([52, 80], [50, 98], [44, 104], [-20, -30, -34]),
+    drum([71, 19, 0], [2.6, 14, 12], 2, { c: 'd', mat: 'felt', k: 0.5, spin: [0, 0, 18] }),
+    [
+      [66, 24],
+      [75, 16],
+      [79, 27],
+    ].map(([x, y]) => ball([x, y, 10], [3, 3, 9], { c: 'aqua', mat: 'felt', paint: true })),
+    sucker([20, 88, 12]),
+    sucker([12.5, 83, 13]),
+    ball([75, 8, 0], 3.6, { c: 'aqua', fur: 3, k: 0.5 }),
+  ],
+});

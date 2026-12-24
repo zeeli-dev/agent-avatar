@@ -1,41 +1,30 @@
-import { DEFS, face } from '../core/parts.js';
+import { ball, drum, limb, plush } from '../plush/plush.js';
 
-// Bubble tea. Pearls ride up the straw while working, the straw wiggles for attention.
-export default {
+const PEARL = { c: '#4a2420', mat: 'felt', k: 0.6 };
+
+export default plush({
   name: 'boba',
   title: 'Boba',
   set: 'party',
-  description: 'Bubble tea. Pearls ride up the straw while working, the straw wiggles for input.',
-  svg: `
-<defs>${DEFS}
-  <linearGradient id="bb-tea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbe8cf"/><stop offset="1" stop-color="#d9a36d"/></linearGradient>
-  <radialGradient id="bb-pearl" cx="35%" cy="30%" r="70%"><stop offset="0" stop-color="#8a5a44"/><stop offset="1" stop-color="#2a160e"/></radialGradient>
-</defs>
-<path d="M31 46H89L83 100Q82 106 60 106T37 100Z" fill="url(#bb-tea)"/>
-<g class="pearls" fill="url(#bb-pearl)">
-  <circle cx="44" cy="97" r="4.3"/><circle cx="52.5" cy="99" r="4.3"/><circle cx="61" cy="98.5" r="4.3"/><circle cx="69.5" cy="99" r="4.3"/><circle cx="77" cy="96.5" r="4.3"/>
-  <circle cx="48" cy="90" r="4.3"/><circle cx="57" cy="91" r="4.3"/><circle cx="66" cy="90.5" r="4.3"/><circle cx="74" cy="89" r="4.3"/>
-</g>
-<path d="M31 46H89L83 100Q82 106 60 106T37 100Z" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="1.2"/>
-<path d="M37 53l3.5 42" stroke="#fff" stroke-opacity=".55" stroke-width="3" stroke-linecap="round"/>
-${face(66)}
-<g class="straw">
-  <path d="M66 44L74 5" stroke="#ff6fa8" stroke-width="6.5" stroke-linecap="round"/>
-  <path d="M67.3 40L74.4 6" stroke="#fff" stroke-opacity=".45" stroke-width="1.6" stroke-linecap="round"/>
-  <circle class="sip" cx="68" cy="36" r="3.3" fill="url(#bb-pearl)"/>
-</g>
-<path d="M28 46Q60 14 92 46Z" fill="#fff" opacity=".5"/>
-<ellipse cx="46" cy="36" rx="9" ry="4" transform="rotate(-20 46 36)" fill="url(#hl)"/>
-<rect x="26" y="42" width="68" height="7" rx="3.5" fill="#ffc6da"/><rect x="28" y="42.5" width="64" height="2" rx="1" fill="#fff" opacity=".6"/>`,
-  css: `
-.straw{transform-origin:66px 44px}
-.sip{opacity:0}
-[data-s=idle] .squash{animation:breathe 3.2s ease-in-out infinite}
-[data-s=working] .sip{animation:bb-sip 1.1s ease-in infinite}
-[data-s=working] .pearls{animation:bb-jiggle .35s ease-in-out infinite alternate}
-[data-s=attention] .straw{animation:bb-straw .3s ease-in-out infinite alternate}
-[data-s=done] .straw{animation:bb-straw .6s ease-in-out infinite alternate}
-@keyframes bb-sip{0%{transform:translate(0,0);opacity:0}15%,80%{opacity:1}100%{transform:translate(6px,-28px);opacity:0}}
-@keyframes bb-jiggle{to{transform:translateY(-1.5px)}}
-@keyframes bb-straw{from{transform:rotate(-8deg)}to{transform:rotate(8deg)}}`,
-};
+  description: 'Taro bubble tea in a cream-foam hat. The pearls do the thinking, the straw does the talking.',
+  color: 'grape',
+  accent: 'bubblegum',
+  face: { y: 58, gap: 15, mouth: 69 },
+  parts: [
+    drum([60, 70, 0], [35, 25, 36], 9, { fur: 3 }),
+    ball([60, 36, 0], [38, 9, 37], { c: '#fffaf0', mat: 'wool', k: 1.5 }),
+    ball([58, 30, 0], [25, 9, 24], { c: '#fffaf0', mat: 'wool', k: 5 }),
+    ball([61, 42, 32], [7, 7, 5], { c: '#fffaf0', mat: 'wool', k: 4 }),
+    ball([89, 43, 18], [7, 8, 7], { c: '#fffaf0', mat: 'wool', k: 4 }),
+    limb([70, 32, -2], [80.5, 9.5, -4], 5.4, 5.4, { c: 'd', mat: 'knit', k: 0.8 }),
+    ball([60, 88, 25], 5.4, PEARL),
+    ball([46, 86, 22], 5.4, { ...PEARL, pair: true }),
+    ball([53, 97, 21], 5.4, { ...PEARL, pair: true }),
+    ball([34, 90, 10], 5.4, { ...PEARL, pair: true }),
+    ball([39, 98, 10], 5, { ...PEARL, pair: true }),
+    ball([35, 88, -9], 5.4, { ...PEARL, pair: true }),
+    ball([47, 93, -21], 5.4, { ...PEARL, pair: true }),
+    ball([60, 87, -26], 5.4, PEARL),
+    limb([27, 70, 6], [18, 77, 12], 5, 4.6, { fur: 3, k: 4, pair: true }),
+  ],
+});

@@ -5,6 +5,7 @@ import {
   type AvatarState,
   type AvatarVariant,
   CHARACTERS,
+  COLORS,
   SETS,
   STATES,
   VARIANTS,
@@ -28,6 +29,10 @@ export function Row({ variant, state }: { variant: AvatarVariant; state: AvatarS
   );
 }
 
+export const dressed = (
+  <agent-avatar variant="bloop" color="grape" state="sleeping" badge="off" watch="" area="button" />
+);
+export const main: string = COLORS.sky[1];
 export const sets: string[] = SETS.map((s) => s.title);
 export const hasRex: boolean = VARIANTS.includes('rex');
 export const el: AgentAvatar | null = document.querySelector('agent-avatar');
@@ -35,4 +40,6 @@ export const el: AgentAvatar | null = document.querySelector('agent-avatar');
 // @ts-expect-error unknown variant
 export const badVariant = <agent-avatar variant="nope" />;
 // @ts-expect-error unknown state
-export const badState = <agent-avatar state="sleeping" />;
+export const badState = <agent-avatar state="napping" />;
+// @ts-expect-error unknown colour
+export const badColor = <agent-avatar color="beige" />;

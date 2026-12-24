@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Agent Avatar · Animated avatars for AI agents</title>
-<meta name="description" content="Cute animated avatars for AI agents. One zero-dependency web component, 24 characters, four states." />
+<title>Agent Avatar · Plush avatars for AI agents</title>
+<meta name="description" content="Plush avatars for AI agents, drawn live in 3D. One zero-dependency web component, 74 characters, six states, twelve colours." />
 <meta name="theme-color" content="#0b0c0e" />
 <link rel="canonical" href="https://avatars.zeeli.dev/" />
 <link rel="icon" href="favicon.ico" sizes="32x32" />
@@ -14,7 +14,7 @@
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="Agent Avatar" />
 <meta property="og:title" content="Agent Avatar" />
-<meta property="og:description" content="Cute animated avatars for AI agents. One zero-dependency web component, 24 characters, four states." />
+<meta property="og:description" content="Plush avatars for AI agents, drawn live in 3D. One zero-dependency web component, 74 characters, six states, twelve colours." />
 <meta property="og:url" content="https://avatars.zeeli.dev/" />
 <meta property="og:image" content="https://avatars.zeeli.dev/assets/social-preview.png" />
 <meta property="og:image:width" content="1280" />
@@ -27,8 +27,8 @@
 <div class="layout">
   <aside class="side" id="side">
     <div class="brand">
-      <agent-avatar variant="mochi" state="idle" size="26"></agent-avatar>
-      <b>Agent Avatar</b><span>v0.6.0</span>
+      <agent-avatar variant="bloop" state="idle" size="26"></agent-avatar>
+      <b>Agent Avatar</b><span>v0.7.0</span>
       <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="side">Menu</button>
     </div>
     <nav aria-label="Documentation">
@@ -39,6 +39,8 @@
       <a class="link" href="#usage">Usage</a>
       <h4>Explore</h4>
       <a class="link" href="#playground">Playground</a>
+      <a class="link" href="#colours">Colours</a>
+      <a class="link" href="#materials">Materials</a>
       <div id="nav-gallery"></div>
       <h4>Reference</h4>
       <a class="link" href="#api">API</a>
@@ -60,6 +62,8 @@
         <button type="button" data-v="working">Working</button>
         <button type="button" data-v="attention">Needs input</button>
         <button type="button" data-v="done">Done</button>
+        <button type="button" data-v="sleeping">Sleeping</button>
+        <button type="button" data-v="error">Error</button>
       </div>
       <div class="seg" id="theme">
         <button type="button" aria-pressed="true" data-v="dark">Dark</button>
@@ -71,8 +75,10 @@
       <section id="overview">
         <div class="eyebrow">By Zeeli</div>
         <h1>Agent Avatar</h1>
-        <p class="lead">Animated avatars for agents and sub-agents. <span id="count"></span> characters, four states each, in a single web component with no dependencies.</p>
-        <div class="hero-row" id="hero-row"></div>
+        <p class="lead">Plush avatars for agents and sub-agents. <span id="count"></span> soft toys in real 3D that blink, look around and show what the agent is doing. One web component, no dependencies.</p>
+        <div class="shelf"><div class="toys" id="shelf"></div></div>
+        <p class="sub-lead">They look at your pointer. Hover one for a hello, press it for a squeeze.</p>
+        <div class="crowd" id="crowd"></div>
       </section>
 
       <section id="install">
@@ -95,16 +101,17 @@ export function AgentRow({ agent }) {
         <h3>Reading the catalog</h3>
         <pre><code data-lang="js">import { CHARACTERS, SETS, STATES, VARIANTS } from 'agent-avatar';
 
-VARIANTS;             // ['mochi', 'byte', ...]
+VARIANTS;             // ['bloop', 'bean', ...]
 CHARACTERS.rex.title; // 'Rex'
+CHARACTERS.rex.color; // 'aqua'
 SETS.map((s) => s.title);</code></pre>
       </section>
 
       <section id="playground">
         <h2>Playground</h2>
-        <p class="sub-lead">Pick a character, a state and a size. The snippet updates as you go.</p>
+        <p class="sub-lead">Pick a character, a state, a colour and a size. The big one watches your pointer. The snippet updates as you go.</p>
         <div class="play">
-          <div class="stage"><agent-avatar id="pg" variant="mochi" state="working" size="180"></agent-avatar></div>
+          <div class="stage" id="pg-stage"><agent-avatar id="pg" watch variant="bloop" state="working" size="240"></agent-avatar></div>
           <div class="panel controls">
             <div class="field"><span>Character</span><div class="picker" id="pg-variant"></div></div>
             <div class="field"><span>State</span>
@@ -113,9 +120,12 @@ SETS.map((s) => s.title);</code></pre>
                 <button type="button" aria-pressed="true" data-v="working">Working</button>
                 <button type="button" data-v="attention">Needs input</button>
                 <button type="button" data-v="done">Done</button>
+                <button type="button" data-v="sleeping">Sleeping</button>
+                <button type="button" data-v="error">Error</button>
               </div>
             </div>
-            <label class="field"><span>Size <b id="pg-size-out">180</b>px</span><input id="pg-size" type="range" min="16" max="220" value="180" /></label>
+            <div class="field"><span>Colour</span><div class="swatches" id="pg-color"></div></div>
+            <label class="field"><span>Size <b id="pg-size-out">240</b>px</span><input id="pg-size" type="range" min="16" max="300" value="240" /></label>
             <pre><code id="pg-code" data-lang="html"></code></pre>
           </div>
         </div>
@@ -123,15 +133,32 @@ SETS.map((s) => s.title);</code></pre>
         <div class="panel tree" id="pg-tree"></div>
       </section>
 
+      <section id="colours">
+        <h2>Colours</h2>
+        <p class="sub-lead">Everybody can wear any of the twelve. Pick who tries them on; press a colour to open it in the playground.</p>
+        <div class="seg" id="dress"></div>
+        <div class="dressed" id="dressed"></div>
+      </section>
+
+      <section id="materials">
+        <h2>Materials</h2>
+        <p class="sub-lead">Every toy is sewn from soft parts, and each part has a material. Hairs have length: they catch the light, soften the outline and trail behind when the head turns.</p>
+        <div class="cloths" id="cloths"></div>
+      </section>
+
       <div id="gallery"></div>
 
       <section id="api">
         <h2>API</h2>
-        <table>
+        <table class="attributes">
           <thead><tr><th>Attribute</th><th>Values</th><th>Default</th></tr></thead>
           <tbody>
             <tr><td><code>variant</code></td><td id="api-variants"></td><td><code>mochi</code></td></tr>
-            <tr><td><code>state</code></td><td><code>idle</code> · <code>working</code> · <code>attention</code> · <code>done</code></td><td><code>idle</code></td></tr>
+            <tr><td><code>state</code></td><td><code>idle</code> · <code>working</code> · <code>attention</code> · <code>done</code> · <code>sleeping</code> · <code>error</code></td><td><code>idle</code></td></tr>
+            <tr><td><code>color</code></td><td id="api-colors"></td><td>The character's own</td></tr>
+            <tr><td><code>badge</code></td><td><code>off</code> hides the corner badge, for pages that show the state themselves.</td><td><code>on</code></td></tr>
+            <tr><td><code>watch</code></td><td>Present or not. Follows the pointer anywhere on the page; meant for one or a few big avatars, not a list.</td><td>Not set</td></tr>
+            <tr><td><code>area</code></td><td>Selector of an ancestor, such as <code>button</code> or <code>.card</code>. Hovering or pressing it counts as hovering the avatar.</td><td>The avatar</td></tr>
             <tr><td><code>size</code></td><td>Number in px, or any CSS length. Numbers at 32 or below turn on lite mode.</td><td><code>96px</code></td></tr>
             <tr><td><code>label</code></td><td>Accessible label read by screen readers.</td><td><code>Agent &lt;state&gt;</code></td></tr>
           </tbody>
@@ -141,40 +168,48 @@ SETS.map((s) => s.title);</code></pre>
           <tbody>
             <tr><td><code>AgentAvatar</code></td><td>The element class, already registered as <code>&lt;agent-avatar&gt;</code>.</td></tr>
             <tr><td><code>VARIANTS</code></td><td>Every variant name, in catalog order.</td></tr>
-            <tr><td><code>CHARACTERS</code></td><td>Metadata per variant: <code>title</code>, <code>set</code>, <code>description</code>.</td></tr>
-            <tr><td><code>SETS</code></td><td>The catalog groups: Abstract, Characters, Party crew, Wild bunch, Edgy crew.</td></tr>
-            <tr><td><code>STATES</code></td><td>The four states.</td></tr>
+            <tr><td><code>CHARACTERS</code></td><td>Every character by name: <code>title</code>, <code>set</code>, <code>description</code>, <code>color</code>, <code>accent</code>.</td></tr>
+            <tr><td><code>SETS</code></td><td>The catalog groups, such as Jellies, Reef and Party crew.</td></tr>
+            <tr><td><code>STATES</code></td><td>The six states.</td></tr>
+            <tr><td><code>COLORS</code></td><td>The palette: light, main and deep shade of each colour.</td></tr>
+            <tr><td><code>element.greet()</code></td><td>Makes the avatar say hello, the same as when the pointer arrives.</td></tr>
           </tbody>
         </table>
       </section>
 
       <section id="states">
         <h2>States</h2>
-        <p class="sub-lead">Each state has its own colour, face, motion and corner badge, so it reads even at 16px.</p>
+        <p class="sub-lead">Each state has its own face, motion and corner badge, so it reads even at 16px.</p>
         <table>
           <thead><tr><th>State</th><th>Colour</th><th>Meaning</th></tr></thead>
           <tbody>
-            <tr><td><code>idle</code></td><td>Lavender</td><td>Waiting for work. Blinks and breathes.</td></tr>
-            <tr><td><code>working</code></td><td>Blue, typing dots</td><td>Busy. Each character uses its prop.</td></tr>
+            <tr><td><code>idle</code></td><td>Lavender</td><td>Waiting for work. Blinks, breathes, looks around, hops now and then.</td></tr>
+            <tr><td><code>working</code></td><td>Blue, typing dots</td><td>Busy. Eyes on the work; the body hops, rocks, wobbles or floats.</td></tr>
             <tr><td><code>attention</code></td><td>Orange, <code>!</code> badge</td><td>Needs input or approval from you.</td></tr>
-            <tr><td><code>done</code></td><td>Green, check badge</td><td>Finished. Celebrates with sparkles.</td></tr>
+            <tr><td><code>done</code></td><td>Green, check badge</td><td>Finished. Laughs and jumps, with sparkles.</td></tr>
+            <tr><td><code>sleeping</code></td><td>Grey blue, z z</td><td>Paused or switched off. Eyes closed, slow breath.</td></tr>
+            <tr><td><code>error</code></td><td>Red, cross badge</td><td>Something failed. Looks worried, shivers.</td></tr>
           </tbody>
         </table>
+        <h3>Your own state colours</h3>
+        <p class="sub-lead">Badges and sparkles read these variables, so they can follow your theme.</p>
+        <pre><code data-lang="html">&lt;agent-avatar style="--agent-avatar-working-a: #ffe08a; --agent-avatar-working-b: #e08a00"&gt;&lt;/agent-avatar&gt;</code></pre>
       </section>
 
       <section id="performance">
         <h2>Performance</h2>
         <table>
           <tbody>
-            <tr><td>Compositor motion</td><td>Bounce, squash, shadow, badges and sparkles only animate <code>transform</code> and <code>opacity</code> on HTML layers.</td></tr>
-            <tr><td>No filters</td><td>Glows and highlights are baked gradients. No SVG blur runs per frame.</td></tr>
-            <tr><td>Active state only</td><td>Hidden states run no animations.</td></tr>
-            <tr><td>Offscreen pause</td><td>One shared IntersectionObserver pauses avatars that scroll out of view.</td></tr>
-            <tr><td>Lite mode</td><td>At <code>size</code> 32 or below, idle is static and other states keep one body motion.</td></tr>
-            <tr><td>Shared resources</td><td>One stylesheet per variant and a cached template for markup.</td></tr>
+            <tr><td>One graphics context</td><td>All avatars on a page share one WebGL2 context. Each shows its picture on a canvas of its own.</td></tr>
+            <tr><td>Baked once</td><td>A character's shape is worked out once and kept, so later pictures and every other avatar of the same character reuse it.</td></tr>
+            <tr><td>Drawn when it moves</td><td>A new picture is drawn only when the head, the face or the fluff moved. Blinks and glances come at random moments, and nothing is drawn in between.</td></tr>
+            <tr><td>A budget per frame</td><td>When many avatars move at once they take turns, so the page keeps scrolling. The budget follows the speed of the machine.</td></tr>
+            <tr><td>Off screen, nothing</td><td>One shared IntersectionObserver stops avatars that scroll out of view.</td></tr>
+            <tr><td>Hops are CSS</td><td>Hops, breaths, shadow, badges and sparkles only animate <code>transform</code> and <code>opacity</code>.</td></tr>
+            <tr><td>Lite mode</td><td>At <code>size</code> 32 or below the toy fills the box, the face grows, badges hold still and sparkles are left out.</td></tr>
+            <tr><td>No graphics chip</td><td>Heads do not turn; only the face changes, and the hops go on. Without WebGL2 there is a plain round friend in the right colour.</td></tr>
           </tbody>
         </table>
-        <p class="sub-lead" style="margin-top:12px">Headless Chrome benchmark: 300 avatars at 28px, 50 at 64px and 20 at 96px all hold 60fps.</p>
       </section>
     </main>
   </div>

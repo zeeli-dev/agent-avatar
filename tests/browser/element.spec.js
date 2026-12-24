@@ -1,5 +1,20 @@
 import { expect, test } from './fixtures.js';
 
+const HELLO = /laugh|wink|wow|twirl/;
+// Keeps every moment an avatar has from now on: a hello is over in a second.
+const listen = (page, selector = 'agent-avatar') =>
+  page.evaluate((selector) => {
+    const a = document.querySelector(selector);
+    const root = a.shadowRoot.firstElementChild;
+    a.acts = [];
+    new MutationObserver(() => root.dataset.act && a.acts.push(root.dataset.act)).observe(root, {
+      attributes: true,
+      attributeFilter: ['data-act'],
+    });
+  }, selector);
+const acts = (page, selector = 'agent-avatar') =>
+  page.evaluate((selector) => document.querySelector(selector).acts.join(' '), selector);
+
 const mount = (page, attrs) =>
   page.evaluate((attrs) => {
     const a = document.createElement('agent-avatar');
@@ -61,7 +76,7 @@ test('attributes set before connecting apply on connect, and after reconnecting'
     const before = a.shadowRoot.childElementCount;
     document.body.append(a);
     const root = () => a.shadowRoot.firstElementChild;
-    const connected = [!!root().querySelector('#p-body'), root().dataset.s];
+    const connected = [!!root().querySelector('canvas'), root().dataset.s];
     a.remove();
     a.setAttribute('state', 'done');
     document.body.append(a);
@@ -84,7 +99,7 @@ test('switching variant keeps state and the offscreen pause', async ({ lib }) =>
   await lib.evaluate(() => document.getElementById('far').setAttribute('variant', 'boo'));
   expect(await root(['hasAttribute', 'data-off'])).toBe(true);
   expect(await root(['getAttribute', 'data-s'])).toBe('done');
-  expect(await lib.evaluate(() => !!document.getElementById('far').shadowRoot.querySelector('#bo-body'))).toBe(true);
+  expect(await root(['hasAttribute', 'data-drawn'])).toBe(false);
 });
 
 test('reduced motion stops every animation', async ({ lib }) => {
@@ -98,4 +113,179 @@ test('reduced motion stops every animation', async ({ lib }) => {
     return [a.shadowRoot.getAnimations().length, a.shadowRoot.firstElementChild.hasAttribute('data-lite')];
   });
   expect(running).toEqual([0, true]);
+});
+
+test('color dresses everybody, and removing it brings the own colour back', async ({ lib }) => {
+  const r = await lib.evaluate(async () => {
+    const { COLORS } = await import('/src/index.js');
+    const a = document.createElement('agent-avatar');
+    a.setAttribute('variant', 'bloop');
+    document.body.append(a);
+    const main = () => getComputedStyle(a.shadowRoot.firstElementChild).getPropertyValue('--c2');
+    const out = [main() === COLORS.aqua[1]];
+    a.setAttribute('color', 'grape');
+    out.push(main() === COLORS.grape[1]);
+    a.setAttribute('color', 'nope');
+    out.push(main() === COLORS.aqua[1]);
+    a.setAttribute('color', 'sky');
+    a.setAttribute('variant', 'hexi');
+    out.push(main() === COLORS.sky[1]);
+    return out;
+  });
+  expect(r).toEqual([true, true, true, true]);
+});
+
+test('badge="off" hides the badge and the z z', async ({ lib }) => {
+  const shown = (attrs) =>
+    lib.evaluate((attrs) => {
+      const a = document.createElement('agent-avatar');
+      for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v);
+      document.body.append(a);
+      return ['.b-working', '.zzz'].map((s) => getComputedStyle(a.shadowRoot.querySelector(s)).display !== 'none');
+    }, attrs);
+  expect(await shown({ state: 'working' })).toEqual([true, true]);
+  expect(await shown({ state: 'working', badge: 'off' })).toEqual([false, false]);
+});
+
+// Counts the moments one avatar has in a few seconds.
+const moments = async (lib, attrs, style = '') => {
+  await lib.evaluate(
+    ({ attrs, style }) => {
+      const a = document.createElement('agent-avatar');
+      for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v);
+      a.style.cssText += style;
+      document.body.append(a);
+    },
+    { attrs, style },
+  );
+  await listen(lib);
+  await lib.waitForTimeout(6000);
+  return (await acts(lib)).split(' ').filter(Boolean).length;
+};
+
+test('an awake avatar has its moments, small ones too', async ({ lib }) => {
+  await lib.evaluate(() => {
+    document.body.innerHTML = '<agent-avatar variant="bloop" size="24"></agent-avatar>';
+  });
+  await listen(lib);
+  await expect.poll(() => acts(lib), { timeout: 20_000 }).toMatch(/blink|trick/);
+});
+
+test('a sleeping avatar does not', async ({ lib }) => {
+  expect(await moments(lib, { variant: 'bloop', state: 'sleeping' })).toBe(0);
+});
+
+test('neither does one that is off screen', async ({ lib }) => {
+  expect(await moments(lib, { variant: 'bloop' }, 'position:absolute;top:5000px')).toBe(0);
+});
+
+test('with reduced motion nothing blinks, and nobody hops', async ({ lib }) => {
+  await lib.emulateMedia({ reducedMotion: 'reduce' });
+  expect(await moments(lib, { variant: 'bloop' })).toBe(0);
+  expect(
+    await lib.evaluate(() => {
+      const a = document.querySelector('agent-avatar');
+      a.greet();
+      return a.shadowRoot.firstElementChild.hasAttribute('data-act');
+    }),
+  ).toBe(false);
+});
+
+test('says hello when the pointer arrives, but lets a sleeper sleep', async ({ lib }) => {
+  await lib.evaluate(() => {
+    document.body.innerHTML =
+      '<agent-avatar id="up" variant="bloop"></agent-avatar><agent-avatar id="down" variant="bean" state="sleeping"></agent-avatar>';
+  });
+  for (const id of ['#up', '#down']) await listen(lib, id);
+  await lib.locator('#up').hover();
+  await expect.poll(() => acts(lib, '#up')).toMatch(HELLO);
+  await lib.locator('#down').hover();
+  expect(await acts(lib, '#down')).toBe('');
+});
+
+test('area: hovering the card counts, and a new parent takes over', async ({ lib }) => {
+  await lib.evaluate(() => {
+    document.body.innerHTML = ['one', 'two']
+      .map((id) => `<div class="card" id="${id}" style="height:100px;padding-left:300px;width:100px"></div>`)
+      .join('');
+    document.getElementById('one').innerHTML =
+      '<agent-avatar area=".card" variant="hexi" state="error" size="60"></agent-avatar>';
+  });
+  const at = async (id) => {
+    const box = await lib.locator(`#${id}`).boundingBox();
+    await lib.mouse.move(box.x + 20, box.y + 40);
+  };
+  await listen(lib);
+  await at('one');
+  await expect.poll(() => acts(lib)).toMatch(HELLO);
+  await lib.evaluate(() => document.getElementById('two').append(document.querySelector('agent-avatar')));
+  // The hello is over, and leaving the old card or coming back to it means nothing any more.
+  await lib.waitForTimeout(1200);
+  await lib.evaluate(() => (document.querySelector('agent-avatar').acts.length = 0));
+  await at('two');
+  await expect.poll(() => acts(lib)).toMatch(HELLO);
+});
+
+test('without graphics there is a plain friend, and no error', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => delete window.WebGL2RenderingContext);
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  expect((await mount(page, { state: 'done' })).s).toBe('done');
+  expect(
+    await page.evaluate(() => {
+      const root = document.querySelector('agent-avatar').shadowRoot.firstElementChild;
+      return [root.hasAttribute('data-plain'), getComputedStyle(root.querySelector('.art')).backgroundImage !== 'none'];
+    }),
+  ).toEqual([true, true]);
+  expect(errors).toEqual([]);
+});
+
+test('a lost graphics chip comes back with every picture', async ({ lib }) => {
+  const drawn = await lib.evaluate(async () => {
+    const make = HTMLCanvasElement.prototype.getContext;
+    let gl;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      const context = make.call(this, kind, ...rest);
+      if (kind === 'webgl2' && context) gl = context;
+      return context;
+    };
+    document.body.innerHTML = '<agent-avatar variant="bloop" size="48"></agent-avatar>';
+    const root = document.querySelector('agent-avatar').shadowRoot.firstElementChild;
+    const drawn = async () => {
+      while (!root.hasAttribute('data-drawn')) await new Promise((r) => setTimeout(r, 20));
+    };
+    await drawn();
+    const { loseContext, restoreContext } = gl.getExtension('WEBGL_lose_context');
+    const lose = gl.getExtension('WEBGL_lose_context');
+    loseContext.call(lose);
+    await new Promise((r) => setTimeout(r, 100));
+    root.removeAttribute('data-drawn');
+    restoreContext.call(lose);
+    await drawn();
+    return true;
+  });
+  expect(drawn).toBe(true);
+});
+
+test('says hello in a different way each time', async ({ lib }) => {
+  const seen = await lib.evaluate(async () => {
+    document.body.innerHTML = '<agent-avatar variant="bloop"></agent-avatar>'.repeat(12);
+    await new Promise((r) => requestAnimationFrame(r));
+    return [...document.querySelectorAll('agent-avatar')].map((a) => {
+      a.greet();
+      return a.shadowRoot.firstElementChild.dataset.act;
+    });
+  });
+  for (const [i, act] of seen.entries()) if (i) expect(act).not.toBe(seen[i - 1]);
+});
+
+test('reaching its card with the keyboard says hello too', async ({ lib }) => {
+  await lib.evaluate(() => {
+    document.body.innerHTML = '<button><agent-avatar area="button" variant="bloop"></agent-avatar></button>';
+  });
+  await listen(lib);
+  await lib.keyboard.press('Tab');
+  await expect.poll(() => acts(lib)).toMatch(HELLO);
 });

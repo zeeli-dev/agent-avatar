@@ -25,11 +25,41 @@ test('docs page is healthy', async ({ page }) => {
   });
   expect(audit).toEqual({ brokenAnchors: [], duplicateIds: [], unlabeledButtons: 0, unhighlightedCode: 0 });
 
+  const code = page.locator('#pg-code');
   await page.locator('#pg-variant [data-v="chomp"]').click();
-  await expect(page.locator('#pg-code')).toHaveText(
-    '<agent-avatar variant="chomp" state="working" size="180"></agent-avatar>',
+  await expect(code).toHaveText('<agent-avatar variant="chomp" state="working" size="240"></agent-avatar>');
+  await page.locator('#pg-color [data-v="honey"]').click();
+  await expect(code).toContainText('color="honey"');
+
+  // The colours: pick who wears them, and take one to the playground.
+  await page.locator('#dress [data-v="teddy"]').click();
+  await page.locator('#dressed [data-color="grape"]').click();
+  await expect(code).toHaveText(
+    '<agent-avatar variant="teddy" state="working" color="grape" size="240"></agent-avatar>',
   );
+  await expect(page.locator('#pg-color [data-v="grape"]')).toHaveAttribute('aria-pressed', 'true');
+
   await page.locator('#filter').fill('smo');
   await expect(page.locator('#nav-gallery .sub:not([hidden])')).toHaveText(['Smokey']);
   expect(errors).toEqual([]);
+});
+
+test('docs page fits a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/docs/');
+  await expect(page.locator('#pg-code')).not.toBeEmpty();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test('only what is on screen is drawn', async ({ page }) => {
+  await page.goto('/docs/');
+  const drawn = (selector) =>
+    page.evaluate((selector) => {
+      const all = [...document.querySelectorAll(selector)].map((a) => a.shadowRoot.firstElementChild);
+      return all.filter((root) => root.hasAttribute('data-drawn')).length;
+    }, selector);
+  await expect.poll(() => drawn('#shelf agent-avatar'), { timeout: 20_000 }).toBeGreaterThan(0);
+  expect(await drawn('#set-edgy agent-avatar')).toBe(0);
+  await page.locator('#chomp').scrollIntoViewIfNeeded();
+  await expect.poll(() => drawn('#chomp agent-avatar'), { timeout: 20_000 }).toBe(7);
 });

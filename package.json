@@ -1,14 +1,16 @@
 {
   "name": "agent-avatar",
-  "version": "0.6.0",
-  "description": "Cute animated avatars for AI agents. One zero-dependency web component, 24 characters, four states.",
+  "version": "0.7.0",
+  "description": "Plush avatars for AI agents, drawn live in 3D. One zero-dependency web component, 74 characters, six states, twelve colours.",
   "keywords": [
     "avatar",
     "ai-agents",
     "web-component",
     "custom-element",
     "animation",
-    "svg",
+    "3d",
+    "webgl2",
+    "plush",
     "react",
     "status",
     "mascot"

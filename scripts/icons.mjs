@@ -1,32 +1,41 @@
-// Renders the PNG and ICO favicons from docs/favicon.svg.
+// Renders the favicons in docs/ from Bloop, the face of the project.
 // Usage: node scripts/icons.mjs   (needs `pnpm exec playwright install chromium` once)
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { chromium } from '@playwright/test';
+import { openStudio, step } from './studio.mjs';
 
-const docs = resolve(import.meta.dirname, '../docs');
-const svg = readFileSync(resolve(docs, 'favicon.svg'), 'utf8');
-const browser = await chromium.launch();
-const page = await browser.newPage();
+const write = (name, data) => writeFileSync(resolve(import.meta.dirname, '../docs', name), data);
+const studio = await openStudio();
 
-const render = async (size, { pad = 0, bg = 'transparent' } = {}) => {
-  await page.setViewportSize({ width: size, height: size });
-  const inner = size - pad * 2;
-  await page.setContent(
-    `<body style="margin:0;background:${bg};display:grid;place-items:center;width:${size}px;height:${size}px">
-     <img src="data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}" width="${inner}" height="${inner}"></body>`,
+/** Bloop, `avatar` wide in a square of `size`, both in CSS pixels. */
+const render = async (size, avatar, { scale = 1, bg = 'transparent' } = {}) => {
+  const page = await studio.scene(
+    size,
+    size,
+    `<agent-avatar variant="bloop" size="${avatar}" style="translate:0 2%"></agent-avatar>`,
+    { scale, style: `background:${bg};display:grid;place-items:center` },
   );
-  return page.screenshot({ omitBackground: bg === 'transparent' });
+  await step(page, 900);
+  const png = await page.screenshot({ omitBackground: bg === 'transparent' });
+  await page.close();
+  return png;
 };
 
-const write = (name, buf) => writeFileSync(resolve(docs, name), buf);
 // Apple touch icons get an opaque background; iOS fills transparency with black.
-write('apple-touch-icon.png', await render(180, { pad: 18, bg: '#0b0c0e' }));
-write('icon-192.png', await render(192, { pad: 16, bg: '#0b0c0e' }));
-write('icon-512.png', await render(512, { pad: 44, bg: '#0b0c0e' }));
+const bg = 'radial-gradient(100% 100% at 50% 30%,#2b3140,#0f1014)';
+write('apple-touch-icon.png', await render(180, 148, { bg }));
+write('icon-192.png', await render(192, 158, { bg }));
+write('icon-512.png', await render(512, 420, { bg }));
+
+// In a tab: small enough for the big face of lite mode. The .svg only carries the picture, twice as sharp.
+const tab = (await render(32, 27, { scale: 2 })).toString('base64');
+write(
+  'favicon.svg',
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><title>Agent Avatar</title><image width="64" height="64" href="data:image/png;base64,${tab}"/></svg>\n`,
+);
 
 // favicon.ico: a single 32x32 PNG wrapped in an ICO container.
-const png = await render(32);
+const png = await render(32, 27);
 const header = Buffer.alloc(22);
 header.writeUInt16LE(0, 0);
 header.writeUInt16LE(1, 2);
@@ -39,5 +48,5 @@ header.writeUInt32LE(png.length, 14);
 header.writeUInt32LE(22, 18);
 write('favicon.ico', Buffer.concat([header, png]));
 
-await browser.close();
-console.log('wrote favicon.ico, apple-touch-icon.png, icon-192.png, icon-512.png');
+await studio.close();
+console.log('wrote favicon.svg, favicon.ico, apple-touch-icon.png, icon-192.png, icon-512.png');

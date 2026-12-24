@@ -1,9 +1,19 @@
 // Docs site logic: builds navigation and gallery from the registry, runs the playground.
-import { CHARACTERS, SETS, VARIANTS } from '../src/index.js';
+import { CHARACTERS, COLORS, SETS, VARIANTS } from '../src/index.js';
 
-const STATE_LABEL = { idle: 'Idle', working: 'Working', attention: 'Needs input', done: 'Done' };
+const STATE_LABEL = {
+  idle: 'Idle',
+  working: 'Working',
+  attention: 'Needs input',
+  done: 'Done',
+  sleeping: 'Sleeping',
+  error: 'Error',
+};
 const $ = (id) => document.getElementById(id);
 const chars = Object.values(CHARACTERS);
+const colors = Object.keys(COLORS);
+/** Sets the light a character stands in: its own colour, or the one it wears. */
+const tint = (color) => `--tint:${COLORS[color][color === 'cloud' ? 2 : 1]}`;
 
 // Sidebar gallery links + gallery sections, both from the registry.
 $('nav-gallery').innerHTML = SETS.map(
@@ -14,7 +24,7 @@ $('nav-gallery').innerHTML = SETS.map(
     .map(
       (c) => `
     <a class="link sub" href="#${c.name}" data-name="${c.name} ${c.title.toLowerCase()}">
-      <agent-avatar variant="${c.name}" size="18"></agent-avatar>${c.title}</a>`,
+      <agent-avatar area="a" variant="${c.name}" size="18"></agent-avatar>${c.title}</a>`,
     )
     .join('')}`,
 ).join('');
@@ -28,10 +38,10 @@ $('gallery').innerHTML = SETS.map(
       .map(
         (c) => `
       <article class="card" id="${c.name}">
-        <div class="stage">
+        <div class="stage" style="${tint(c.color)}">
           <span class="tag">${c.name}</span>
           <button type="button" class="try" data-try="${c.name}">Open in playground</button>
-          <agent-avatar class="hero" variant="${c.name}" size="150"></agent-avatar>
+          <agent-avatar class="hero" area=".stage" variant="${c.name}" size="150"></agent-avatar>
         </div>
         <div class="body">
           <h3>${c.title}</h3><p>${c.description}</p>
@@ -50,11 +60,31 @@ $('gallery').innerHTML = SETS.map(
   </section>`,
 ).join('');
 
-$('hero-row').innerHTML = VARIANTS.map(
+// The shelf: a few big ones that follow the pointer. styles.css sizes them and says how many fit.
+$('shelf').innerHTML = ['quack', 'telly', 'teddy', 'fuzz', 'dona', 'yeti', 'prickle']
+  .map((v) => `<agent-avatar watch variant="${v}" label="${CHARACTERS[v].title}"></agent-avatar>`)
+  .join('');
+$('crowd').innerHTML = VARIANTS.map(
   (v, i) =>
-    `<agent-avatar variant="${v}" state="${['idle', 'working', 'attention', 'done'][i % 4]}" size="44"></agent-avatar>`,
+    `<agent-avatar variant="${v}" state="${['idle', 'working', 'idle', 'attention', 'idle', 'done'][i % 6]}" size="48"></agent-avatar>`,
 ).join('');
 $('api-variants').innerHTML = VARIANTS.map((v) => `<code>${v}</code>`).join(' · ');
+$('api-colors').innerHTML = colors.map((c) => `<code>${c}</code>`).join(' · ');
+
+// What they are made of, close up.
+const CLOTHS = [
+  ['Fur', 'fuzz', 'Long or short, combed downwards.'],
+  ['Wool', 'squish', 'Curly fleece.'],
+  ['Felt', 'maca', 'Short and dense. Good for feet and leaves.'],
+  ['Knit', 'bean', 'Rows of stitches, for sweaters and scarves.'],
+];
+$('cloths').innerHTML = CLOTHS.map(
+  ([title, v, text]) => `
+  <figure>
+    <div class="stage" style="${tint(CHARACTERS[v].color)}"><agent-avatar area=".stage" variant="${v}" label="${CHARACTERS[v].title}"></agent-avatar></div>
+    <figcaption><b>${title}</b> ${text}</figcaption>
+  </figure>`,
+).join('');
 
 // Tiny syntax highlighter for the docs' own snippets (html, js/jsx, sh). No dependency.
 const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -107,7 +137,13 @@ seg($('state'), (v) => {
 seg($('theme'), (v) => (document.documentElement.dataset.theme = v));
 
 // Playground.
-const pg = { variant: 'mochi', state: 'working', size: 180 };
+const pg = { variant: 'bloop', state: 'working', color: '', size: 240 };
+$('pg-color').innerHTML = ['', ...colors]
+  .map(
+    (c) =>
+      `<button type="button" data-v="${c}" aria-pressed="${c === ''}" title="${c || 'Own colour'}" aria-label="${c || 'Own colour'}"${c ? ` style="--sw:${COLORS[c][1]}"` : ''}></button>`,
+  )
+  .join('');
 const TREE = [
   ['Orchestrator', 'working'],
   ['Planner', 'done'],
@@ -117,21 +153,33 @@ const TREE = [
 ];
 $('pg-variant').innerHTML = VARIANTS.map(
   (v) =>
-    `<button type="button" data-v="${v}" aria-pressed="${v === pg.variant}" title="${CHARACTERS[v].title}" aria-label="${CHARACTERS[v].title}"><agent-avatar variant="${v}" size="32"></agent-avatar></button>`,
+    `<button type="button" data-v="${v}" aria-pressed="${v === pg.variant}" title="${CHARACTERS[v].title}" aria-label="${CHARACTERS[v].title}"><agent-avatar area="button" variant="${v}" size="32"></agent-avatar></button>`,
+).join('');
+$('pg-tree').innerHTML = TREE.map(
+  ([n, s], i) =>
+    `<div class="row${i ? ' child' : ''}"><agent-avatar state="${s}" size="28"></agent-avatar><span class="n">${n}</span><span class="s">${STATE_LABEL[s]}</span></div>`,
 ).join('');
 const renderPg = () => {
   const el = $('pg');
-  el.setAttribute('variant', pg.variant);
+  for (const a of [el, ...$('pg-tree').querySelectorAll('agent-avatar')]) {
+    a.setAttribute('variant', pg.variant);
+    if (pg.color) a.setAttribute('color', pg.color);
+    else a.removeAttribute('color');
+  }
   el.setAttribute('state', pg.state);
   el.setAttribute('size', pg.size);
+  $('pg-stage').style.cssText = tint(pg.color || CHARACTERS[pg.variant].color);
   $('pg-size-out').textContent = pg.size;
+  $('pg-size').value = pg.size;
+  for (const [id, now] of [
+    ['pg-variant', pg.variant],
+    ['pg-color', pg.color],
+  ])
+    for (const b of $(id).children) b.setAttribute('aria-pressed', b.dataset.v === now);
+  const wears = pg.color ? ` color="${pg.color}"` : '';
   $('pg-code').textContent =
-    `<agent-avatar variant="${pg.variant}" state="${pg.state}" size="${pg.size}"></agent-avatar>`;
+    `<agent-avatar variant="${pg.variant}" state="${pg.state}"${wears} size="${pg.size}"></agent-avatar>`;
   highlight($('pg-code'));
-  $('pg-tree').innerHTML = TREE.map(
-    ([n, s], i) =>
-      `<div class="row${i ? ' child' : ''}"><agent-avatar variant="${pg.variant}" state="${s}" size="28"></agent-avatar><span class="n">${n}</span><span class="s">${STATE_LABEL[s]}</span></div>`,
-  ).join('');
 };
 seg($('pg-variant'), (v) => {
   pg.variant = v;
@@ -139,6 +187,10 @@ seg($('pg-variant'), (v) => {
 });
 seg($('pg-state'), (v) => {
   pg.state = v;
+  renderPg();
+});
+seg($('pg-color'), (v) => {
+  pg.color = v;
   renderPg();
 });
 $('pg-size').addEventListener('input', (e) => {
@@ -151,14 +203,30 @@ document.addEventListener('click', (e) => {
   const t = e.target.closest('[data-try]');
   if (!t) return;
   pg.variant = t.dataset.try;
-  $('pg-variant')
-    .querySelectorAll('button')
-    .forEach((b) => {
-      b.setAttribute('aria-pressed', b.dataset.v === pg.variant);
-    });
+  pg.color = t.dataset.color ?? '';
   renderPg();
   $('playground').scrollIntoView();
 });
+
+// Colours: one character at a time in all twelve.
+const MODELS = ['bloop', 'fuzz', 'teddy', 'neko', 'dona', 'telly', 'turbo', 'pip'];
+$('dress').innerHTML = MODELS.map(
+  (v, i) => `<button type="button" aria-pressed="${!i}" data-v="${v}">${CHARACTERS[v].title}</button>`,
+).join('');
+$('dressed').innerHTML = colors
+  .map(
+    (c) =>
+      `<button type="button" class="stage" style="${tint(c)}" data-color="${c}"><agent-avatar area="button" color="${c}" label="${c}"></agent-avatar><span>${c}</span></button>`,
+  )
+  .join('');
+const dress = (v) => {
+  for (const b of $('dressed').children) {
+    b.dataset.try = v;
+    b.firstElementChild.setAttribute('variant', v);
+  }
+};
+dress(MODELS[0]);
+seg($('dress'), dress);
 
 // Copy buttons on code blocks.
 document.querySelectorAll('pre').forEach((pre) => {
@@ -187,6 +255,11 @@ $('filter').addEventListener('input', (e) => {
 $('menu').addEventListener('click', () => {
   const open = $('side').classList.toggle('open');
   $('menu').setAttribute('aria-expanded', open);
+});
+$('side').addEventListener('click', (e) => {
+  if (!e.target.closest('a.link')) return;
+  $('side').classList.remove('open');
+  $('menu').setAttribute('aria-expanded', false);
 });
 
 // Scroll spy: highlight the section in view.

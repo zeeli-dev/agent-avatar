@@ -1,154 +1,162 @@
 // Renders the README and social images into docs/assets/.
-// Animations are paused and stepped frame by frame, so every export is deterministic.
-// Usage: node scripts/media.mjs   (needs ffmpeg and `pnpm exec playwright install chromium`)
-import { execFileSync, spawn } from 'node:child_process';
+// Usage: node scripts/media.mjs [name...]   (needs ffmpeg and `pnpm exec playwright install chromium`)
+// With names, such as `hero.gif colors.png`, it renders only those.
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { chromium } from '@playwright/test';
+import { CHARACTERS, COLORS, SETS, STATES, VARIANTS } from '../src/index.js';
+import { openStudio, step } from './studio.mjs';
 
-const root = resolve(import.meta.dirname, '..');
-const out = (name) => resolve(root, 'docs/assets', name);
-mkdirSync(resolve(root, 'docs/assets'), { recursive: true });
-const server = spawn(process.execPath, ['scripts/serve.mjs', '4181'], { cwd: root, stdio: 'ignore' });
-for (let i = 0; i < 50; i++) {
-  if (
-    await fetch('http://localhost:4181/src/index.js').then(
-      (r) => r.ok,
-      () => false,
-    )
-  )
-    break;
-  await new Promise((r) => setTimeout(r, 100));
-}
-const browser = await chromium.launch();
+const out = (name) => resolve(import.meta.dirname, '../docs/assets', name);
+mkdirSync(out('.'), { recursive: true });
+const only = process.argv.slice(2);
+const wanted = (name) => !only.length || only.includes(name);
 
-const BG = 'radial-gradient(120% 100% at 50% 0%,#1d2027 0%,#0b0c0e 72%)';
-const FONT = '-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif';
-const LABEL = { idle: 'Idle', working: 'Working', attention: 'Needs input', done: 'Done' };
+const STYLE =
+  'background:radial-gradient(120% 100% at 50% 0%,#23262f 0%,#0f1014 72%);color:#f0f2f4;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif';
+const LABEL = {
+  idle: 'Idle',
+  working: 'Working',
+  attention: 'Needs input',
+  done: 'Done',
+  sleeping: 'Sleeping',
+  error: 'Error',
+};
+const studio = await openStudio();
 
-async function scene(width, height, html, scale = 1) {
-  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
-  await page.goto('http://localhost:4181/tests/browser/blank.html');
-  await page.evaluate(
-    async ({ html, BG, FONT }) => {
-      await import('/src/index.js');
-      document.body.style.cssText = `margin:0;width:100vw;height:100vh;overflow:hidden;background:${BG};color:#f0f2f4;font-family:${FONT}`;
-      document.body.innerHTML = html;
-      await new Promise((r) => setTimeout(r, 300));
-    },
-    { html, BG, FONT },
-  );
-  return page;
-}
-
-// Pause every animation at time t (ms). Badges pop in during the first 500ms, so start after that.
-const seek = (page, t) =>
-  page.evaluate((t) => {
-    for (const a of document.querySelectorAll('agent-avatar')) {
-      for (const an of a.shadowRoot.getAnimations()) {
-        an.pause();
-        an.currentTime = t;
-      }
-    }
-  }, t);
-
-async function still(page, file, t = 900) {
-  await seek(page, t);
+async function still(file, width, height, html, scale = 1.5) {
+  if (!wanted(file)) return;
+  const page = await studio.scene(width, height, html, { scale, style: STYLE });
+  await step(page, 900);
   await page.screenshot({ path: out(file) });
   await page.close();
 }
 
-async function animated(page, file, { seconds = 4, fps = 20, width = 960 } = {}) {
+/** `each` gets the page and how far the loop is, from 0 to 1, before every picture. */
+async function animated(file, width, height, html, { seconds = 3.2, fps = 15, wide = 960, each = () => {} } = {}) {
+  if (!wanted(file)) return;
+  const page = await studio.scene(width, height, html, { style: STYLE, alive: true });
   const dir = mkdtempSync(join(tmpdir(), 'avatars-'));
-  const frames = seconds * fps;
-  for (let i = 0; i < frames; i++) {
-    await seek(page, 600 + (i * 1000) / fps);
-    await page.screenshot({ path: join(dir, `${String(i).padStart(4, '0')}.png`) });
+  const frames = Math.round(seconds * fps);
+  // The first round is not filmed: everybody gets into the swing, so the end meets the beginning.
+  for (let i = 0; i < frames * 2; i++) {
+    await each(page, (i % frames) / frames);
+    await step(page, 1000 / fps);
+    if (i >= frames) await page.screenshot({ path: join(dir, `${String(i - frames).padStart(4, '0')}.png`) });
   }
   await page.close();
-  // Two-pass GIF: a palette tuned to the frames, then dithering, so gradients stay smooth.
-  const scale = `fps=${fps},scale=${width}:-1:flags=lanczos`;
+  // Two passes: a palette made for these frames, then the pictures. No noise in the dither, it costs megabytes.
   execFileSync('ffmpeg', [
-    '-y',
-    '-loglevel',
-    'error',
-    '-framerate',
-    String(fps),
-    '-i',
-    join(dir, '%04d.png'),
+    ...['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', join(dir, '%04d.png')],
     '-vf',
-    `${scale},split[a][b];[a]palettegen=max_colors=256:stats_mode=full[p];[b][p]paletteuse=dither=sierra2_4a`,
-    '-loop',
-    '0',
-    out(file),
+    `scale=${wide}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=200:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=5:diff_mode=rectangle`,
+    ...['-loop', '0', out(file)],
   ]);
   rmSync(dir, { recursive: true, force: true });
 }
 
-const { VARIANTS, SETS, CHARACTERS, STATES } = await import(`${root}/src/index.js`);
-const tag = (v, s, size) => `<agent-avatar variant="${v}" state="${s}" size="${size}"></agent-avatar>`;
+const tag = (variant, state, size, color) =>
+  `<agent-avatar variant="${variant}" state="${state}" size="${size}"${color ? ` color="${color}"` : ''}></agent-avatar>`;
 const grid = (cols, gap, items) =>
   `<div style="display:grid;grid-template-columns:repeat(${cols},auto);gap:${gap};justify-content:center">${items}</div>`;
 const center = (inner) => `<div style="height:100%;display:grid;place-items:center">${inner}</div>`;
 
-// Hero: all characters, states spread across the grid.
+// Hero: a small crowd that follows the pointer once around.
+const crowd = 'fuzz telly teddy berry axo sunny yeti dona neko prickle quack batsy'.split(' ');
+const CURSOR =
+  '<svg id="cursor" width="30" height="36" viewBox="0 0 20 24" style="position:absolute;left:0;top:0"><path d="M2 1.5v18l4.8-4.3 3 6.8 3.2-1.4-3-6.6H17z" fill="#fff" stroke="#15161a" stroke-width="1.5" stroke-linejoin="round"/></svg>';
 await animated(
-  await scene(
-    1280,
-    560,
-    center(grid(8, '10px 26px', VARIANTS.map((v, i) => tag(v, STATES[(i + Math.floor(i / 8)) % 4], 124)).join(''))),
-  ),
   'hero.gif',
+  1280,
+  520,
+  `<div id="crowd" style="height:100%">${center(
+    grid(
+      6,
+      '26px 30px',
+      crowd.map((v) => tag(v, 'idle', 170).replace('<agent-avatar', '<agent-avatar area="#crowd"')).join(''),
+    ),
+  )}${CURSOR}</div>`,
+  {
+    each: (page, t) =>
+      page.evaluate((t) => {
+        const x = 640 + 470 * Math.cos(t * 2 * Math.PI);
+        const y = 262 + 150 * Math.sin(t * 2 * Math.PI);
+        document.getElementById('cursor').style.translate = `${x}px ${y}px`;
+        const move = new PointerEvent('pointermove', { clientX: x, clientY: y });
+        document.getElementById('crowd').dispatchEvent(move);
+      }, t),
+  },
 );
 
-// States: four characters across the four states, with labels.
-const pick = ['mochi', 'teddy', 'rex', 'glitch'];
+// States: four characters across the six states, with labels.
 const header = STATES.map(
-  (s) => `<div style="text-align:center;font-size:15px;font-weight:600;color:#94999f">${LABEL[s]}</div>`,
+  (s) => `<div style="text-align:center;font-size:17px;font-weight:600;color:#a8adb4">${LABEL[s]}</div>`,
 ).join('');
-const rows = pick
-  .map((v) => STATES.map((s) => `<div style="display:grid;place-items:center">${tag(v, s, 118)}</div>`).join(''))
+const rows = ['bloop', 'axo', 'telly', 'fuzz']
+  .map((v) => STATES.map((s) => `<div style="display:grid;place-items:center">${tag(v, s, 128)}</div>`).join(''))
   .join('');
 await animated(
-  await scene(
-    1280,
-    600,
-    center(`<div style="display:grid;grid-template-columns:repeat(4,200px);gap:4px 60px">${header}${rows}</div>`),
-  ),
   'states.gif',
+  1280,
+  660,
+  center(`<div style="display:grid;grid-template-columns:repeat(6,170px);gap:10px 26px">${header}${rows}</div>`),
 );
 
-// One strip per set, every character working. Still images at 2x keep the README light but sharp.
+// One strip per set. Drawn larger than shown, so they are sharp on every screen.
 for (const set of SETS) {
   const members = VARIANTS.filter((v) => CHARACTERS[v].set === set.id);
   const cells = members
     .map(
-      (v) => `<figure style="margin:0;display:grid;justify-items:center;gap:2px">${tag(v, 'working', 120)}
-      <figcaption style="font-size:14px;color:#94999f"><b style="color:#f0f2f4">${CHARACTERS[v].title}</b> · <code style="font-family:ui-monospace,SFMono-Regular,Menlo,monospace">${v}</code></figcaption></figure>`,
+      (v) => `<figure style="margin:0;display:grid;justify-items:center;gap:6px">${tag(v, 'idle', 128)}
+      <figcaption style="font-size:15px;font-weight:600">${CHARACTERS[v].title}</figcaption></figure>`,
     )
     .join('');
-  await still(await scene(1280, 220, center(grid(members.length, '0 34px', cells)), 2), `set-${set.id}.png`, 900);
+  await still(
+    `set-${set.id}.png`,
+    1280,
+    210,
+    center(grid(members.length, members.length > 6 ? '0 26px' : '0 62px', cells)),
+  );
 }
 
-// Social preview (GitHub repo card, Open Graph): 1280x640, under 1 MB.
-const featured = ['mochi', 'byte', 'teddy', 'neko', 'rex', 'boba', 'octo', 'quack', 'zorp', 'ember', 'pugsy', 'chomp'];
+// Colours: one character in the whole palette.
 await still(
-  await scene(
-    1280,
-    640,
-    `<div style="height:100%;display:grid;align-content:center;justify-items:center;gap:26px">
-      <div style="text-align:center">
-        <div style="font-size:64px;font-weight:700;letter-spacing:-.03em">Agent Avatar</div>
-        <div style="font-size:26px;color:#94999f;margin-top:6px">Cute animated avatars for AI agents · by Zeeli</div>
-      </div>
-      ${grid(6, '0 30px', featured.map((v, i) => tag(v, STATES[i % 4], 128)).join(''))}
-      <div style="font:500 20px ui-monospace,SFMono-Regular,Menlo,monospace;color:#f45120">avatars.zeeli.dev</div>
-    </div>`,
+  'colors.png',
+  1280,
+  330,
+  center(
+    grid(
+      6,
+      '14px 66px',
+      Object.keys(COLORS)
+        .map(
+          (c) =>
+            `<figure style="margin:0;display:grid;justify-items:center;gap:2px">${tag('bloop', 'idle', 118, c)}<figcaption style="font-size:14px;color:#a8adb4">${c}</figcaption></figure>`,
+        )
+        .join(''),
+    ),
   ),
-  'social-preview.png',
 );
 
-await browser.close();
-server.kill();
-console.log('wrote docs/assets: hero.gif, states.gif, set-*.png, social-preview.png');
+// Social preview (GitHub repo card, Open Graph): 1280x640, under 1 MB.
+const featured = 'quack telly teddy fuzz dona yeti prickle'.split(' ');
+const wide = [140, 176, 206, 286, 186, 220, 146];
+await still(
+  'social-preview.png',
+  1280,
+  640,
+  `<div style="height:100%;display:grid;align-content:center;justify-items:center;gap:34px">
+    <div style="text-align:center">
+      <div style="font-size:76px;font-weight:700;letter-spacing:-.03em">Agent Avatar</div>
+      <div style="font-size:29px;color:#a8adb4;margin-top:8px">74 plush avatars for AI agents · avatars.zeeli.dev</div>
+    </div>
+    <div style="display:flex;align-items:flex-end;justify-content:center">
+      ${featured.map((v, i) => tag(v, 'idle', wide[i]).replace(' variant', ` style="flex:none;margin:0 -${wide[i] * 0.08}px -${wide[i] * 0.13}px" variant`)).join('')}
+    </div>
+  </div>`,
+  1,
+);
+
+await studio.close();
+console.log(`wrote docs/assets: ${only.length ? only.join(', ') : 'everything'}`);

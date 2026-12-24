@@ -2,27 +2,29 @@
 
 # Agent Avatar
 
-**Cute animated avatars for AI agents.** One zero-dependency web component, 24 characters, four states. By [Zeeli](https://zeeli.dev).
+**Plush avatars for AI agents, drawn live in 3D.** One zero-dependency web component, 74 characters, six states, twelve colours. By [Zeeli](https://zeeli.dev).
 
 [![CI](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/agent-avatar?color=f45120)](https://www.npmjs.com/package/agent-avatar)
-[![gzip size](https://img.shields.io/badge/gzip-22%20kB-6cb17b)](scripts/size.mjs)
+[![gzip size](https://img.shields.io/badge/gzip-44%20kB-6cb17b)](scripts/size.mjs)
 [![license](https://img.shields.io/badge/license-MIT-94999f)](LICENSE)
 
-[Docs and playground](https://avatars.zeeli.dev) · [Characters](#characters) · [API](#api) · [Contributing](CONTRIBUTING.md)
+[Docs and playground](https://avatars.zeeli.dev) · [Characters](#characters) · [Colours](#colours) · [API](#api) · [Contributing](CONTRIBUTING.md)
 
-<img src="docs/assets/hero.gif" alt="All 24 Agent Avatar characters animating: idle, working, needing input and done" width="100%" />
+<img src="docs/assets/hero.gif" alt="Twelve plush toys turning their heads to follow the pointer" width="100%" />
 
 </div>
 
 ## Why
 
-Agent tools show a lot of status: this sub-agent is thinking, that one needs approval, another just finished. Agent Avatar turns that status into a small character that bounces while it works, waves for your attention and celebrates when it is done. It reads at 16px in a sidebar and holds up at 200px in a hero.
+Agent tools show a lot of status: this sub-agent is thinking, that one needs approval, another just finished. Agent Avatar turns that status into a small soft toy that blinks, looks around, bounces while it works, wiggles for your attention, jumps when it is done and dozes off when it is paused. It reads at 16px in a sidebar, and at 200px it shows its fur.
 
 - **One tag, any framework.** A native custom element: plain HTML, React 19, Vue, Svelte, Solid, Angular.
-- **Zero dependencies, 22 kB gzipped** for all 24 characters.
-- **Built for lists of agents.** 300 avatars at 28px hold 60fps. Offscreen avatars pause, and small sizes switch to a lighter mode on their own.
-- **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still image.
+- **Real 3D, real materials.** Fur, wool, felt and knit, drawn live with WebGL2. Hover one and its head turns to you while the fluff trails behind. Press it and it gives way. Left alone it blinks and looks around at its own random moments.
+- **Twelve colours.** Every character can wear any of them.
+- **Zero dependencies, 44 kB gzipped** for all 74 characters. No images or models to load.
+- **Made for lists of agents.** All avatars share one graphics context, draw only when something moved, take turns when many move at once, and stop when they scroll out of view.
+- **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still picture that does not follow, turn or blink.
 - **Typed.** TypeScript types, including the React JSX element.
 
 ## Install
@@ -40,7 +42,7 @@ Import the package once. That registers `<agent-avatar>`.
   import 'agent-avatar';
 </script>
 
-<agent-avatar variant="teddy" state="working" size="40"></agent-avatar>
+<agent-avatar variant="bloop" state="working" size="40"></agent-avatar>
 ```
 
 ### React 19
@@ -61,40 +63,80 @@ export function AgentRow({ agent }) {
 
 ## States
 
-<img src="docs/assets/states.gif" alt="Mochi, Teddy, Rex and Glitch in each of the four states" width="100%" />
+<img src="docs/assets/states.gif" alt="Bloop, Axo, Telly and Fuzz in each of the six states" width="100%" />
 
 | State | Look | Use it for |
 | --- | --- | --- |
-| `idle` | Lavender, blinks and breathes | Waiting for work |
-| `working` | Blue, typing dots, uses its prop | Running a task |
-| `attention` | Orange, `!` badge | Needs input or approval |
-| `done` | Green, check badge, sparkles | Finished |
+| `idle` | Blinks, breathes, looks around, hops now and then | Waiting for work |
+| `working` | Blue typing dots, eyes on the work | Running a task |
+| `attention` | Orange `!` badge, wide eyes, wiggles | Needs input or approval |
+| `done` | Green check badge, laughs, jumps, sparkles | Finished |
+| `sleeping` | Eyes closed, z z | Paused or switched off |
+| `error` | Red cross badge, worried, shivers | Failed |
 
-Colors cross-fade when the state changes.
+Badge colours cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
 
 ## Characters
 
-Every character has its own idle, working, attention and done behavior. Try them all in the [playground](https://avatars.zeeli.dev/#playground).
+The states look alike on everybody, so you learn them once; what they are and how they move at work differs. Try them all in the [playground](https://avatars.zeeli.dev/#playground).
 
-### Abstract
+### Jellies
 
-<img src="docs/assets/set-abstract.png" alt="Mochi the gummy drop, Byte the ceramic robot and Orbit the glass orb" width="100%" />
+<img src="docs/assets/set-jellies.png" alt="Bloop, Bean, Dewy, Starla, Petal, Lovey, Hexi and Squish" width="100%" />
 
-### Characters
+### Fruit bowl
 
-<img src="docs/assets/set-characters.png" alt="Teddy the bear with a laptop, Pip the penguin clerk and Kero the frog detective" width="100%" />
+<img src="docs/assets/set-fruit.png" alt="Berry, Peachy, Zesty, Melon, Piney and Avo" width="100%" />
+
+### Sweet shop
+
+<img src="docs/assets/set-sweets.png" alt="Dona, Scoop, Cuppy, Maca, Flan and Popsi" width="100%" />
+
+### Little bots
+
+<img src="docs/assets/set-bots.png" alt="Telly, Gumbo, Tama, Rolo, Beat and Whirl" width="100%" />
+
+### Reef
+
+<img src="docs/assets/set-reef.png" alt="Puffy, Luma, Axo, Pinch, Wally and Shelly" width="100%" />
+
+### Tiny monsters
+
+<img src="docs/assets/set-monsters.png" alt="Fuzz, Moss, Yeti, Batsy, Impy and Loot" width="100%" />
+
+### Sky
+
+<img src="docs/assets/set-sky.png" alt="Sunny, Luna, Zoomy, Ringo, Iris and Terra" width="100%" />
+
+### Garden
+
+<img src="docs/assets/set-garden.png" alt="Prickle, Shroom, Helio, Dotty, Flutter and Sprout" width="100%" />
+
+### Old friends
+
+<img src="docs/assets/set-characters.png" alt="Mochi the rice cake, Byte the robot, Orbit the planet, Teddy the bear, Pip the penguin and Kero the frog" width="100%" />
 
 ### Party crew
 
-<img src="docs/assets/set-party.png" alt="Boo the ghost, Neko the cat, Rex the dino builder, Boba the bubble tea, Octo the octopus and Buzz the bee" width="100%" />
+<img src="docs/assets/set-party.png" alt="Boo the ghost, Neko the cat, Rex the dino, Boba the bubble tea, Octo the octopus and Buzz the bee" width="100%" />
 
 ### Wild bunch
 
-<img src="docs/assets/set-wild.png" alt="Nimbus the cloud, Toasty the toaster, Quack the rubber duck, Zorp the UFO, Turbo the rocket snail and Ember the baby dragon" width="100%" />
+<img src="docs/assets/set-wild.png" alt="Nimbus the cloud, Toasty the toaster, Quack the rubber duck, Zorp the alien, Turbo the rocket snail and Ember the baby dragon" width="100%" />
 
 ### Edgy crew
 
-<img src="docs/assets/set-edgy.png" alt="Smokey the raccoon, Pugsy the pug, Spike the punk hedgehog, Glitch the hacker, Tagz the spray can and Chomp the shark" width="100%" />
+<img src="docs/assets/set-edgy.png" alt="Smokey the raccoon, Pugsy the pug, Spike the hedgehog, Glitch the hacker, Tagz the spray can and Chomp the shark" width="100%" />
+
+## Colours
+
+<img src="docs/assets/colors.png" alt="Bloop in all twelve colours" width="100%" />
+
+`color` dresses any character in another colour of the palette: `cherry` `tangerine` `honey` `lime` `clover` `aqua` `sky` `indigo` `grape` `bubblegum` `cocoa` `cloud`. Leave it out and the character wears its own. The second colour and small fixed details, such as a green leaf, stay as they are.
+
+```html
+<agent-avatar variant="squish" color="grape"></agent-avatar>
+```
 
 ## API
 
@@ -102,8 +144,12 @@ Every character has its own idle, working, attention and done behavior. Try them
 
 | Attribute | Values | Default |
 | --- | --- | --- |
-| `variant` | `mochi` `byte` `orbit` · `teddy` `pip` `kero` · `boo` `neko` `rex` `boba` `octo` `buzz` · `nimbus` `toasty` `quack` `zorp` `turbo` `ember` · `smokey` `pugsy` `spike` `glitch` `tagz` `chomp` | `mochi` |
-| `state` | `idle` · `working` · `attention` · `done` | `idle` |
+| `variant` | `bloop` `bean` `dewy` `starla` `petal` `lovey` `hexi` `squish` · `berry` `peachy` `zesty` `melon` `piney` `avo` · `dona` `scoop` `cuppy` `maca` `flan` `popsi` · `telly` `gumbo` `tama` `rolo` `beat` `whirl` · `puffy` `luma` `axo` `pinch` `wally` `shelly` · `fuzz` `moss` `yeti` `batsy` `impy` `loot` · `sunny` `luna` `zoomy` `ringo` `iris` `terra` · `prickle` `shroom` `helio` `dotty` `flutter` `sprout` · `mochi` `byte` `orbit` `teddy` `pip` `kero` · `boo` `neko` `rex` `boba` `octo` `buzz` · `nimbus` `toasty` `quack` `zorp` `turbo` `ember` · `smokey` `pugsy` `spike` `glitch` `tagz` `chomp` | `mochi` |
+| `state` | `idle` · `working` · `attention` · `done` · `sleeping` · `error` | `idle` |
+| `color` | One of the twelve [colours](#colours) | The character's own |
+| `badge` | `off` hides the corner badge, for pages that show the state themselves | `on` |
+| `watch` | Present or not. Follows the pointer wherever it is on the page, and sways a little all the time. For one or a few big avatars, not a list | Not set |
+| `area` | Selector of an ancestor, such as `button` or `.card`. Hovering or pressing it counts as hovering the avatar | The avatar |
 | `size` | Number in px, or any CSS length. Numbers of 32 or less turn on lite mode. | `96px` |
 | `label` | Accessible label | `Agent <state>` |
 
@@ -112,31 +158,38 @@ Style the host like any inline-block element. `--size` sets the size from CSS.
 ### Exports
 
 ```js
-import { AgentAvatar, CHARACTERS, SETS, STATES, VARIANTS } from 'agent-avatar';
+import { AgentAvatar, CHARACTERS, COLORS, SETS, STATES, VARIANTS } from 'agent-avatar';
 
-VARIANTS;                    // ['mochi', 'byte', ...]
-CHARACTERS.rex.description;  // 'Tiny dino builder. ...'
-SETS;                        // [{ id: 'abstract', title: 'Abstract' }, ...]
+VARIANTS;                    // ['bloop', 'bean', ...]
+CHARACTERS.rex.title;        // 'Rex'; also set and description
+CHARACTERS.bloop.color;      // 'aqua', what it wears by itself; accent is its second colour
+SETS;                        // [{ id: 'jellies', title: 'Jellies' }, ...]
+COLORS.sky;                  // ['#c0eaff', '#41b3ff', '#146fe6']: light, main and deep
+
+document.querySelector('agent-avatar').greet(); // says hello, as when the pointer arrives
 ```
 
 Importing in Node or during SSR is safe. The element only renders in the browser. React JSX types come from `@types/react`, an optional peer dependency.
 
 ## Performance
 
-- Bounce, squash, shadow, badges and sparkles only animate `transform` and `opacity` on HTML layers, so the compositor runs them without repainting.
-- No SVG filters. Glows and highlights are baked gradients.
-- Only the current state animates. Hidden states run nothing.
-- One shared `IntersectionObserver` pauses offscreen avatars.
-- Lite mode (32px or smaller, or reduced motion) keeps idle avatars still and gives other states a single body motion.
-- Stylesheets are shared per variant, and markup is cloned from a cached template.
+- All avatars on a page share one WebGL2 context. Each shows its picture on a small canvas of its own.
+- A character's shape is worked out once and kept, so every other avatar of the same character reuses it.
+- A new picture is drawn only when the head, the face or the fluff moved. Between two moments nothing is drawn.
+- When many move at once they take turns, within a budget per frame that follows the speed of the machine. In a list of hundreds, faces may update a little later; the page keeps scrolling.
+- One shared `IntersectionObserver` stops avatars off screen, and nothing happens in a hidden tab.
+- Hops, breaths, shadow, badges and sparkles are CSS and only animate `transform` and `opacity`.
+- Lite mode (32px or smaller) fills the box with the toy, enlarges the face, and keeps badges still and sparkles away.
 
 ## Browser support
 
-Evergreen browsers with constructable stylesheets: Chrome and Edge 73+, Firefox 101+, Safari 16.4+.
+Chrome and Edge 88+, Firefox 101+, Safari 16.4+.
+
+The toys need WebGL2. Without a graphics chip, on a virtual machine for example, heads do not turn; only the face changes, and the hops go on. Without WebGL2 there is a plain round friend in the right colour, with the same badges.
 
 ## Contributing
 
-New characters are very welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the dev loop, the drawing rules and the checks each pull request must pass.
+New characters are very welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers the dev loop, how to sew a character and the checks each pull request must pass.
 
 ## License
 
