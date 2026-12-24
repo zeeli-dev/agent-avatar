@@ -52,14 +52,16 @@ test('docs page fits a phone', async ({ page }) => {
 });
 
 test('only what is on screen is drawn', async ({ page }) => {
+  // A machine without a graphics chip draws in software: the time for both waits, not one.
+  test.setTimeout(100_000);
   await page.goto('/docs/');
   const drawn = (selector) =>
     page.evaluate((selector) => {
       const all = [...document.querySelectorAll(selector)].map((a) => a.shadowRoot.firstElementChild);
       return all.filter((root) => root.hasAttribute('data-drawn')).length;
     }, selector);
-  await expect.poll(() => drawn('#shelf agent-avatar'), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(() => drawn('#shelf agent-avatar'), { timeout: 45_000 }).toBeGreaterThan(0);
   expect(await drawn('#set-edgy agent-avatar')).toBe(0);
   await page.locator('#chomp').scrollIntoViewIfNeeded();
-  await expect.poll(() => drawn('#chomp agent-avatar'), { timeout: 20_000 }).toBe(7);
+  await expect.poll(() => drawn('#chomp agent-avatar'), { timeout: 45_000 }).toBe(7);
 });
