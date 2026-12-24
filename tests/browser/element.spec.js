@@ -55,6 +55,20 @@ test('size: numbers are px, small numbers enable lite, removal resets', async ({
   ]);
 });
 
+test('a picture exactly as wide as a new canvas is square', async ({ lib }) => {
+  const r = await lib.evaluate(async () => {
+    const a = document.createElement('agent-avatar');
+    a.setAttribute('size', '208');
+    document.body.append(a);
+    const canvas = a.shadowRoot.querySelector('canvas');
+    const drawn = () => canvas.getContext('2d').getImageData(0, 0, 300, 150).data.some(Boolean);
+    const end = performance.now() + 10_000;
+    while (!drawn() && performance.now() < end) await new Promise(requestAnimationFrame);
+    return [drawn(), canvas.width, canvas.height];
+  });
+  expect(r).toEqual([true, 300, 300]);
+});
+
 test('label attribute overrides and restores the accessible name', async ({ lib }) => {
   const r = await lib.evaluate(() => {
     const a = document.createElement('agent-avatar');

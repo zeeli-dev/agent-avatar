@@ -290,7 +290,8 @@ export const draw = (jobs) => {
   for (const job of jobs) drawOne(job);
   for (const { canvases, wide, px, x, y } of jobs)
     for (const canvas of canvases) {
-      if (canvas.width !== wide) canvas.width = canvas.height = wide;
+      // Both: a new canvas is 300 by 150, so for a picture 300 wide the width alone looks right already.
+      if (canvas.width !== wide || canvas.height !== wide) canvas.width = canvas.height = wide;
       const pen = canvas.getContext('2d');
       pen.clearRect(0, 0, wide, wide);
       pen.imageSmoothingQuality = 'high';
