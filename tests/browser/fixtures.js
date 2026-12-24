@@ -12,4 +12,39 @@ export const test = base.extend({
     expect(errors).toEqual([]);
   },
 });
+
+/**
+ * Makes the page's graphics chip as small as WebGL 2 lets one be, as many Android phones are: 224 numbers of
+ * four for a program, and four colours at once. A program that asks for more does not link there.
+ */
+export const smallChip = (page) =>
+  page.addInitScript(() => {
+    const chip = WebGL2RenderingContext.prototype;
+    const { linkProgram, getProgramParameter, drawBuffers } = chip;
+    const refused = new WeakSet();
+    window.asked = [];
+    chip.linkProgram = function (program) {
+      linkProgram.call(this, program);
+      const rows = { [this.FLOAT_MAT3]: 3, [this.FLOAT_MAT4x3]: 4 };
+      const count = getProgramParameter.call(this, program, this.ACTIVE_UNIFORMS);
+      const loose = Array.from({ length: count }, (_, i) => i).filter(
+        (i) => this.getActiveUniforms(program, [i], this.UNIFORM_BLOCK_INDEX)[0] < 0,
+      );
+      const slots = loose
+        .map((i) => this.getActiveUniform(program, i))
+        .reduce((sum, { type, size }) => sum + size * (rows[type] ?? 1), 0);
+      asked.push(slots);
+      const source = this.getAttachedShaders(program)
+        .map((shader) => this.getShaderSource(shader))
+        .join();
+      if (slots > 224 || /location\s*=\s*[4-9]/.test(source)) refused.add(program);
+    };
+    chip.getProgramParameter = function (program, name) {
+      return name === this.LINK_STATUS && refused.has(program) ? false : getProgramParameter.call(this, program, name);
+    };
+    chip.drawBuffers = function (buffers) {
+      if (buffers.length > 4) throw new Error(`${buffers.length} colours at once, this chip has 4`);
+      drawBuffers.call(this, buffers);
+    };
+  });
 export { expect };

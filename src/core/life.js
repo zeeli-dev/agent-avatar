@@ -6,7 +6,7 @@
 // What a state or a moment looks like is in acting.js, what a body makes of it in plush/motion.js.
 import { faceNumbers, mood } from '../plush/face.js';
 import { Body, rest } from '../plush/motion.js';
-import { able, draw, quick, ROOM, ready, whenBack } from '../plush/stage.js';
+import { able, draw, quick, ROOM, ready, whenBack, whenGone } from '../plush/stage.js';
 import { act, ease, MOMENTS } from './acting.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -126,6 +126,11 @@ whenBack(() => {
   for (const life of seen) life.again();
 });
 const seen = new Set();
+whenGone(() => {
+  moving.clear();
+  unseen.clear();
+  for (const life of seen) life.plain();
+});
 
 // The timer sleeps until the earliest moment on the page.
 const wakeAt = (at) => {
@@ -276,6 +281,7 @@ export class Life {
     this.visible = visible;
     this.calm = calm;
     this.root.toggleAttribute('data-off', !visible);
+    this.plain();
     if (visible) {
       seen.add(this);
       if (!calm && !awake.has(this)) this.plan();
@@ -285,6 +291,13 @@ export class Life {
       this.still = true;
     }
     if (calm) awake.delete(this);
+  }
+  /** Without graphics there is still somebody: a plain round friend in the right colour. */
+  plain() {
+    const plain = !able();
+    // An empty canvas: the friend is painted behind it.
+    if (plain) this.canvas.width = this.canvas.height = 1;
+    this.root.toggleAttribute('data-plain', plain);
   }
   #fit() {
     if (this.body) this.body.roof = this.small ? -5 : -12;

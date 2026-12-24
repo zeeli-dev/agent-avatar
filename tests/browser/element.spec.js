@@ -1,4 +1,4 @@
-import { expect, test } from './fixtures.js';
+import { expect, smallChip, test } from './fixtures.js';
 
 const HELLO = /laugh|wink|wow|wave|twirl/;
 // Keeps every moment an avatar has from now on: a hello is over in a second.
@@ -257,6 +257,91 @@ test('without graphics there is a plain friend, and no error', async ({ page }) 
       return [root.hasAttribute('data-plain'), getComputedStyle(root.querySelector('.art')).backgroundImage !== 'none'];
     }),
   ).toEqual([true, true]);
+  expect(errors).toEqual([]);
+});
+
+const painted = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('agent-avatar')].map((a) => {
+      const canvas = a.shadowRoot.querySelector('.art');
+      const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+      return data.filter((v, i) => i % 4 === 3 && v > 200).length / (data.length / 4) > 0.15;
+    }),
+  );
+
+// The pictures were too much for the graphics chip of many Android phones, which left the avatar empty.
+test('the smallest graphics chip there is draws every size', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await smallChip(page);
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  await mount(page, { variant: 'bloop', size: '28' });
+  await mount(page, { variant: 'rolo', size: '208' });
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('agent-avatar').length)).toBe(2);
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toEqual([true, true]);
+  expect(await page.evaluate(() => Math.max(...asked))).toBeLessThanOrEqual(224);
+  expect(errors).toEqual([]);
+});
+
+test('a graphics chip that draws but hands over nothing is read pixel by pixel', async ({ page }) => {
+  await page.addInitScript(() => {
+    const pen = CanvasRenderingContext2D.prototype;
+    const { drawImage } = pen;
+    pen.drawImage = function (image, ...rest) {
+      if (!(image instanceof HTMLCanvasElement && image.getContext('webgl2'))) drawImage.call(this, image, ...rest);
+    };
+  });
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  await mount(page, { variant: 'bloop', size: '28' });
+  await mount(page, { variant: 'rolo', size: '208' });
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toEqual([true, true]);
+});
+
+test('a graphics chip that is lost and stays away leaves a plain friend', async ({ page }) => {
+  await page.addInitScript(() => {
+    const make = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind, ...rest) {
+      const context = make.call(this, kind, ...rest);
+      if (kind === 'webgl2') window.chip = context;
+      return context;
+    };
+  });
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  await mount(page, { size: '48' });
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toEqual([true]);
+  await page.evaluate(() => chip.getExtension('WEBGL_lose_context').loseContext());
+  await page.waitForTimeout(1000);
+  expect(await painted(page)).toEqual([true]);
+  const plain = () =>
+    page.evaluate(() => document.querySelector('agent-avatar').shadowRoot.firstElementChild.hasAttribute('data-plain'));
+  expect(await plain()).toBe(false);
+  await expect.poll(plain, { timeout: 8000 }).toBe(true);
+});
+
+test('a graphics chip that refuses the pictures leaves a plain friend', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.addInitScript(() => {
+    const chip = WebGL2RenderingContext.prototype;
+    const read = chip.getProgramParameter;
+    chip.getProgramParameter = function (program, name) {
+      return name === this.LINK_STATUS ? false : read.call(this, program, name);
+    };
+  });
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  await mount(page, {});
+  const plain = (n) =>
+    page.evaluate(
+      (n) => document.querySelectorAll('agent-avatar')[n].shadowRoot.firstElementChild.hasAttribute('data-plain'),
+      n,
+    );
+  await expect.poll(() => plain(0)).toBe(true);
+  await mount(page, {});
+  expect(await plain(1)).toBe(true);
   expect(errors).toEqual([]);
 });
 

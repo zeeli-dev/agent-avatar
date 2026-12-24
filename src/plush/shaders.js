@@ -20,8 +20,11 @@ precision highp float;precision highp sampler3D;
 export const VERTEX = `#version 300 es
 void main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0,1);}`;
 
+/** The parts, a vec4 for each in every list. They come in a buffer: many phones have room for 224 loose uniforms.
+ * The last list says which limb a part belongs to, 0 is the body, and how far from its place it reaches. */
+export const LISTS = ['uAt', 'uSize', 'uSpin', 'uMore', 'uLimb'];
 const PARTS = `
-uniform int uCount;uniform vec4 uAt[${MOST_PARTS}],uSize[${MOST_PARTS}],uSpin[${MOST_PARTS}],uMore[${MOST_PARTS}];
+uniform int uCount;layout(std140) uniform Parts{${LISTS.map((list) => `vec4 ${list}[${MOST_PARTS}];`).join('')}};
 vec3 unspin(vec4 q,vec3 v){vec3 u=-q.xyz;return v+2.*cross(u,cross(u,v)+q.w*v);}
 float limb(vec3 p,vec3 a,vec3 b,float r1,float r2){
   vec3 ba=b-a;float l2=dot(ba,ba),rr=r1-r2,a2=l2-rr*rr,il2=1./l2;vec3 pa=p-a;float y=dot(pa,ba),z=y-l2;
@@ -52,9 +55,10 @@ float part(int i,vec3 p){
 
 // Fills blocks of [how far away, how long the hair is]: one for the body, one for its limbs 0 to 3 and one for its
 // limbs 4 to 7. Two coarser ones say which limb of each four is the nearest, and how far out along it a point is: a
-// limb bends more towards its tip.
-export const BAKE = `${HEAD}uniform float uLayer;uniform vec3 uGrid;uniform vec2 uLimb[${MOST_PARTS}];uniform vec4 uRoot[8],uWay[8];
-layout(location=0) out vec4 o;layout(location=1) out vec4 limbsA;layout(location=2) out vec4 limbsB;layout(location=3) out vec4 near;layout(location=4) out vec4 far;${PARTS}
+// limb bends more towards its tip. `uKept` says which of them this run is for: 0 the body, 1 the limbs, 2 the coarse
+// ones. All five at once is more than a phone has to have.
+export const BAKE = `${HEAD}uniform float uLayer;uniform int uKept;uniform vec3 uGrid;uniform vec4 uRoot[8],uWay[8];
+layout(location=0) out vec4 one;layout(location=1) out vec4 two;${PARTS}
 void main(){
   vec3 p=${LOW}+${SPAN}*vec3(gl_FragCoord.xy,uLayer+.5)/uGrid;
   vec2 all[3];all[0]=all[1]=all[2]=vec2(60,0);float limb[8];for(int i=0;i<8;i++)limb[i]=60.;
@@ -66,10 +70,11 @@ void main(){
     else{float d=all[own].x,h=clamp(.5+.5*(d-e)/k,0.,1.);
       all[own]=vec2(mix(d,e,h)-k*h*(1.-h),mix(all[own].y,uMore[i].y,h));if(b>0)limb[b-1]=min(limb[b-1],e);}
   }
+  if(uKept<2){one=vec4(all[uKept],0,1);two=vec4(all[2],0,1);return;}
   float w[8];
   for(int b=0;b<8;b++){float rest=60.;for(int j=0;j<8;j++)if(j!=b&&j/4==b/4)rest=min(rest,limb[j]);
     w[b]=smoothstep(-2.,2.,rest-limb[b])*(.55+.45*smoothstep(0.,1.3,dot(p-uRoot[b].xyz,uWay[b].xyz)/uRoot[b].w));}
-  o=vec4(all[0],0,1);limbsA=vec4(all[1],0,1);limbsB=vec4(all[2],0,1);near=vec4(w[0],w[1],w[2],w[3]);far=vec4(w[4],w[5],w[6],w[7]);}`;
+  one=vec4(w[0],w[1],w[2],w[3]);two=vec4(w[4],w[5],w[6],w[7]);}`;
 
 // A block of random things, repeated for ever: hairs (r), soft clouds (g, b) and a number per hair (a).
 export const NOISE_SIZE = 64;
@@ -105,7 +110,6 @@ uniform mat4x3 uRootA,uRootB,uJointA,uJointB; // around what as they were sewn, 
 uniform vec4 uBentA,uBentB; // how much of the head's turn each goes along with
 uniform vec4 uJoinA,uJoinB; // how softly each melts into the body
 uniform vec4 uLongA,uLongB; // how far each reaches
-uniform vec2 uLimb[${MOST_PARTS}]; // which one a part belongs to, 0 is the body, and how far from its place it reaches
 uniform vec3 uTrail;     // the way the hairs are blown
 uniform float uCare;     // how far a step may go: shorter the more it is bent
 uniform float uHair;     // how far apart hairs may be at this size

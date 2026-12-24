@@ -2,8 +2,8 @@
 // distances; after that a picture costs one small rectangle, and only when something moved.
 import { COLORS, rgb } from '../core/colors.js';
 import { rigFor } from './rig.js';
-import { BAKE, DRAW, NOISE, NOISE_SIZE, SMALL, VERTEX } from './shaders.js';
-import { MOST_COLORS, pack } from './shapes.js';
+import { BAKE, DRAW, LISTS, NOISE, NOISE_SIZE, SMALL, VERTEX } from './shaders.js';
+import { MOST_COLORS, MOST_PARTS, pack } from './shapes.js';
 
 /** The picture is this much wider than the avatar's box, so there is room to hop and to throw up arms. */
 export const ROOM = 1.44;
@@ -22,13 +22,16 @@ const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 // How vectors are handed to the shader: WebGL's own numbers for float, vec2, vec3 and vec4.
 const SENDS = { 5126: 'uniform1fv', 35664: 'uniform2fv', 35665: 'uniform3fv', 35666: 'uniform4fv' };
 
+const PATIENCE = 4000; // how long a lost graphics chip may stay away, in milliseconds
+
 let gl;
+let waiting;
 let slow = false;
 let programs;
 let making; // the programs while they compile
 let beside; // the extension that says when they are done
 let noise;
-let blocks = new Map(); // character name -> { packed, textures }
+let blocks = new Map(); // character name -> { packed, parts, textures }
 
 // Compiling takes a moment, so it happens beside the page: `begin` starts it and `finish` collects it.
 const begin = (fragment) => {
@@ -60,9 +63,8 @@ const finish = (program) => {
   return { program, at, kinds };
 };
 
-// Makes blocks of the same size in one go, layer by layer. The program may write more than is kept: `from`
-// says at which of its outputs the kept ones begin.
-const blocksOf = (kinds, [w, h, d], wrap, fill, from = 0) => {
+// Makes blocks of the same size in one go, layer by layer. `kept` tells the program which ones.
+const blocksOf = (kinds, [w, h, d], wrap, fill, kept = 0) => {
   const frame = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
   const textures = kinds.map(([format, kind, type]) => {
@@ -73,11 +75,12 @@ const blocksOf = (kinds, [w, h, d], wrap, fill, from = 0) => {
     for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, wrap);
     return texture;
   });
-  const slots = textures.map((_, i) => gl.COLOR_ATTACHMENT0 + from + i);
-  gl.drawBuffers([...Array(from).fill(gl.NONE), ...slots]);
+  const slots = textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i);
+  gl.drawBuffers(slots);
   gl.viewport(0, 0, w, h);
   gl.disable(gl.SCISSOR_TEST);
   gl.uniform3f(fill.uGrid ?? null, w, h, d);
+  gl.uniform1i(fill.uKept ?? null, kept);
   for (let i = 0; i < d; i++) {
     for (const [n, slot] of slots.entries()) gl.framebufferTextureLayer(gl.FRAMEBUFFER, slot, textures[n], 0, i);
     gl.uniform1f(fill.uLayer, i);
@@ -106,8 +109,11 @@ const start = () => {
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     programs = making = undefined;
+    waiting = setTimeout(giveUp, PATIENCE, new Error('agent-avatar: the graphics chip did not come back'));
   });
   canvas.addEventListener('webglcontextrestored', () => {
+    clearTimeout(waiting);
+    if (!gl) return;
     prepare();
     for (const again of onBack) again();
   });
@@ -143,8 +149,19 @@ const collect = () => {
 };
 
 const onBack = new Set();
+const onGone = new Set();
 /** Called when the graphics chip came back and every picture has to be drawn again. */
 export const whenBack = (again) => onBack.add(again);
+
+/** Called when this graphics chip cannot draw them after all. */
+export const whenGone = (goodbye) => onGone.add(goodbye);
+
+const giveUp = (why) => {
+  console.warn(why);
+  gl = null;
+  programs = making = undefined;
+  for (const goodbye of onGone) goodbye();
+};
 
 /** Whether plush can be drawn on this machine at all. */
 export const able = () => {
@@ -153,19 +170,33 @@ export const able = () => {
 };
 /** Whether it can be drawn right now; the first moments of a page go to getting ready. */
 export const ready = () => {
-  if (able() && making) collect();
+  if (able() && making) {
+    try {
+      collect();
+    } catch (error) {
+      giveUp(error);
+    }
+  }
   return !!programs;
 };
 /** Whether there is a graphics chip, so pictures may move. */
 export const quick = () => !slow;
 
-const giveParts = (at, packed, { of, reach }) => {
+/** A character's parts, on the graphics chip. */
+const partsOf = (packed, { of, reach }) => {
+  const limb = of.flatMap((limb, i) => [limb, reach[i] ** 2, 0, 0]);
+  const all = new Float32Array(LISTS.length * MOST_PARTS * 4);
+  for (const [i, list] of [packed.at, packed.size, packed.spin, packed.more, limb].entries()) {
+    all.set(list, i * MOST_PARTS * 4);
+  }
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
+  gl.bufferData(gl.UNIFORM_BUFFER, all, gl.STATIC_DRAW);
+  return buffer;
+};
+const giveParts = (at, { packed, parts }) => {
   gl.uniform1i(at.uCount, packed.count);
-  gl.uniform4fv(at.uAt, packed.at);
-  gl.uniform4fv(at.uSize, packed.size);
-  gl.uniform4fv(at.uSpin, packed.spin);
-  gl.uniform4fv(at.uMore, packed.more);
-  gl.uniform2fv(at.uLimb, Float32Array.from(of.flatMap((limb, i) => [limb, reach[i] ** 2])));
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, parts);
 };
 
 const baked = (character) => {
@@ -179,7 +210,8 @@ const baked = (character) => {
   const { at } = programs.bake;
   gl.useProgram(programs.bake.program);
   const rig = rigFor(character);
-  giveParts(at, packed, rig);
+  const parts = partsOf(packed, rig);
+  giveParts(at, { packed, parts });
   const each = (number) =>
     Array.from({ length: 8 }, (_, slot) => rig.limbs.find((limb) => limb.slot === slot)).flatMap((limb) =>
       limb ? number(limb) : [0, 0, 0, 1],
@@ -199,12 +231,13 @@ const baked = (character) => {
   const textures = [
     ...blocksOf([skin], fine.GRID, edge, at),
     ...blocksOf([skin, skin], fine.LIMBS, edge, at, 1),
-    ...blocksOf([weight, weight], fine.NEAR, edge, at, 3),
+    ...blocksOf([weight, weight], fine.NEAR, edge, at, 2),
   ];
-  const made = { packed, textures };
+  const made = { packed, parts, textures };
   blocks.set(character.name, made);
   if (blocks.size > KEPT) {
-    const [oldest, { textures }] = blocks.entries().next().value;
+    const [oldest, { parts, textures }] = blocks.entries().next().value;
+    gl.deleteBuffer(parts);
     for (const texture of textures) gl.deleteTexture(texture);
     blocks.delete(oldest);
   }
@@ -254,7 +287,8 @@ const lay = (jobs) => {
   return [wide, y + row];
 };
 const drawOne = ({ character, color, pose, size, wide, px, x, y }) => {
-  const { packed, textures } = baked(character);
+  const who = baked(character);
+  const { packed, textures } = who;
   const how = size < HAIRLESS ? programs.small : programs.large;
   const { at } = how;
   gl.useProgram(how.program);
@@ -266,7 +300,7 @@ const drawOne = ({ character, color, pose, size, wide, px, x, y }) => {
     gl.bindTexture(gl.TEXTURE_3D, texture);
   }
   gl.activeTexture(gl.TEXTURE0);
-  giveParts(at, packed, rigFor(character));
+  giveParts(at, who);
   gl.uniform3fv(at.uInk, paint(packed.inks, color ?? character.color, character.accent));
   const { zoom, ...numbers } = pose;
   const reach = (60 * ROOM) / zoom;
@@ -274,6 +308,41 @@ const drawOne = ({ character, color, pose, size, wide, px, x, y }) => {
   gl.uniform1f(at.uHair, Math.max(1.15, Math.min(3.4, ((2 * reach) / wide) * 2.5)));
   for (const [name, values] of Object.entries(numbers)) give(how, name, values);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+};
+
+// Some Android drivers draw but hand the page an empty picture. The first one tells, looked at very small: then
+// pixels are read back, which is slower. Without any pixels nothing can be drawn at all.
+let handsOver; // whether the page gets what the graphics chip drew; unknown until the first picture
+const look = ({ x, y, px }) => {
+  const small = Object.assign(document.createElement('canvas'), { width: 8, height: 8 });
+  const pen = small.getContext('2d');
+  pen.drawImage(gl.canvas, x, gl.canvas.height - y - px, px, px, 0, 0, 8, 8);
+  handsOver = pen.getImageData(0, 0, 8, 8).data.some((v) => v);
+  if (handsOver) return;
+  slow = true;
+  if (!pixels({ x, y, px }).some((v) => v)) giveUp(new Error('agent-avatar: this graphics chip draws nothing'));
+};
+const pixels = ({ x, y, px }) => {
+  const all = new Uint8Array(px * px * 4);
+  gl.readPixels(x, y, px, px, gl.RGBA, gl.UNSIGNED_BYTE, all);
+  return all;
+};
+/** What a job drew: the picture, and where in it. */
+const pictureOf = (job) => {
+  const { x, y, px } = job;
+  if (handsOver) return [gl.canvas, x, gl.canvas.height - y - px];
+  const all = pixels(job);
+  const page = Object.assign(document.createElement('canvas'), { width: px, height: px });
+  const image = new ImageData(px, px);
+  // Upside down, and see-through colours are darker there.
+  for (let i = 0; i < all.length; i += 4) {
+    const to = i + (px - 1 - 2 * Math.floor(i / 4 / px)) * px * 4;
+    const a = all[i + 3];
+    for (let c = 0; c < 3; c++) image.data[to + c] = a && (all[i + c] * 255) / a;
+    image.data[to + 3] = a;
+  }
+  page.getContext('2d').putImageData(image, 0, 0);
+  return [page, 0, 0];
 };
 
 /**
@@ -288,13 +357,20 @@ export const draw = (jobs) => {
   if (gl.canvas.height < h) gl.canvas.height = h;
   gl.disable(gl.BLEND);
   for (const job of jobs) drawOne(job);
-  for (const { canvases, wide, px, x, y } of jobs)
+  // Lost while it drew: what the page shows stays.
+  if (gl.isContextLost()) return;
+  if (handsOver === undefined) look(jobs[0]);
+  if (!gl) return;
+  for (const job of jobs) {
+    const { canvases, wide, px } = job;
+    const [picture, x, y] = pictureOf(job);
     for (const canvas of canvases) {
       // Both: a new canvas is 300 by 150, so for a picture 300 wide the width alone looks right already.
       if (canvas.width !== wide || canvas.height !== wide) canvas.width = canvas.height = wide;
       const pen = canvas.getContext('2d');
       pen.clearRect(0, 0, wide, wide);
       pen.imageSmoothingQuality = 'high';
-      pen.drawImage(gl.canvas, x, gl.canvas.height - y - px, px, px, 0, 0, wide, wide);
+      pen.drawImage(picture, x, y, px, px, 0, 0, wide, wide);
     }
+  }
 };
