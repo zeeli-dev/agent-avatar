@@ -80,6 +80,9 @@ const PICTURE = `layout(std140) uniform Picture{${NUMBERS.map(([name, many]) => 
 `;
 
 const POSE = `
+// One number out of four. Never v[i]: Windows' graphics cannot build a vertex shader that counts inside a vector
+// once the net's packed numbers come in, and the graphics process ends.
+float nth(vec4 v,int i){return i<2?i<1?v.x:v.y:i<3?v.z:v.w;}
 // A turn is its axis, as long as the tangent of half its angle.
 vec3 spun(vec3 w,vec3 v){vec3 c=cross(w,v);return v+(c+cross(w,c))*(2./(1.+dot(w,w)));}
 // What the finger does at a point of the toy as it was sewn: the dent, and the stuffing that has to go somewhere.
@@ -100,7 +103,7 @@ vec3 bent(vec3 p,out float share){
 // The same for a limb, which is stiff from its joint on. \`by\` is how much of its swing this point goes along with.
 void swing(int limb,float by,out vec3 turn,out vec3 nod,out vec3 root,out vec3 joint){
   bool a=limb<4;int i=a?limb:limb-4;
-  turn=(a?uSwingA[i]:uSwingB[i]).xyz*by;nod=uHead.xyz*(a?uBentA[i]:uBentB[i]);
+  turn=(a?uSwingA[i]:uSwingB[i]).xyz*by;nod=uHead.xyz*nth(a?uBentA:uBentB,i);
   root=(a?uRootA[i]:uRootB[i]).xyz;joint=(a?uJointA[i]:uJointB[i]).xyz;}
 
 // The camera stands a little higher than the toy, so there is a floor to stand on.
@@ -135,7 +138,7 @@ float eyeNear(vec3 p){
 // Something that is known for eight ways around, for a way in between.
 float eighth(float angle){return fract(angle/6.28318531+1.)*8.;}
 float between(vec4 a,vec4 b,float side){
-  int one=int(side)&7,two=(one+1)&7;return mix(one<4?a[one]:b[one-4],two<4?a[two]:b[two-4],fract(side));}
+  int one=int(side)&7,two=(one+1)&7;return mix(nth(one<4?a:b,one&3),nth(two<4?a:b,two&3),fract(side));}
 void main(){
   vec3 p=aAt.xyz/200.,n=normalize(aWay.xyz),n1,at;float full=aAt.w/200.,by=float(aKnot.z)/255.;int limb=int(aKnot.x);
   vec3 turn=vec3(0),nod,root,joint;
