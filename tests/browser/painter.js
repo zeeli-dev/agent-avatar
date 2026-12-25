@@ -8,6 +8,7 @@ window.chip = chip;
 const met = new Map();
 let until = 0;
 let spentSoFar = 0;
+let drawn = 0;
 export const able = () => true;
 export const quick = () => true;
 export const busy = () => performance.now() < until;
@@ -22,14 +23,15 @@ export const meet = ({ name }) => {
 export const whenBack = () => {};
 export const whenGone = () => {};
 export const spent = () => {
-  if (busy()) return { chip: 0 };
-  const chip = spentSoFar;
-  spentSoFar = 0;
-  return { chip };
+  if (busy() || !drawn) return;
+  const told = { chip: spentSoFar, pictures: drawn };
+  spentSoFar = drawn = 0;
+  return told;
 };
 export const draw = (jobs) => {
   const now = performance.now();
   chip.most = Math.max(chip.most, jobs.length);
+  drawn += jobs.length;
   for (const { canvases, size, level } of jobs) {
     const wide = Math.round(size * ROOM);
     spentSoFar += (chip.cost[level] * wide * wide) / 1e6;

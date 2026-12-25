@@ -7,11 +7,11 @@ const FRAME = 1000 / 60;
 /** Plays so many seconds on a chip that needs `cost` milliseconds a picture at each level, 8 frames of 60 with one. */
 const play = (pace, seconds, cost, { late = 0, main = 0.4, share = 0.5 } = {}) => {
   const steps = [];
-  let chip = 0;
+  let chip;
   for (let i = 0; i < seconds * 60; i++) {
     const took = i % 100 < late * 100 ? FRAME * 2 : FRAME;
-    pace.frame({ took, passed: took, chip });
-    chip = 0;
+    pace.frame({ took, passed: took, chip, pictures: 1 });
+    chip = undefined;
     if ((i * share * pace.plan.rate) % 1 < share * pace.plan.rate) {
       chip = cost[pace.plan.level];
       pace.drew({ main, pictures: 1, pixels: 1.5e5 });
@@ -77,7 +77,7 @@ test('a chip that takes its time because it has so little to do is not given les
   for (let i = 0; i < 60 * 20; i++) {
     // Every third picture is quick; the others wait for a chip that has to wake up first.
     const chip = sent ? (sent % 3 ? 45 : 1) : undefined;
-    pace.frame({ took: FRAME, passed: FRAME, chip: i % 3 === 1 ? chip : undefined });
+    pace.frame({ took: FRAME, passed: FRAME, chip: i % 3 === 2 ? chip : undefined, pictures: 1 });
     if (i % 3) continue;
     sent++;
     pace.drew({ main: 0.4, pictures: 1, pixels: 3e5 });

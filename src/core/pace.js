@@ -31,13 +31,14 @@ const SHARE = 0.22; // how much of a frame the chip may work for avatars
 const TURN = 2; // milliseconds of the page's thread a frame may take, and for somebody nobody has seen yet
 const FIRST = 6;
 
-const blend = (old, now, share = 0.25) => (old === undefined ? now : old + (now - old) * share);
+const blend = (old, now) => (old === undefined ? now : old + (now - old) * 0.25);
 /**
- * What a chip can do shows in its quicker pictures. The slow ones say that somebody else was at it too, or that
- * it had so little to do that it took its time: whoever gives it less because of that makes it slower still.
+ * What a chip can do shows in the quickest of its last few pictures. The slow ones say that somebody else was at it
+ * too, or that it had so little to do that it took its time: whoever gives it less because of that makes it slower.
  */
-const priceOf = (old, now) => blend(old, now, now < old ? 0.5 : 0.02);
-const SURE = 3; // pictures before anybody believes the price: the first ones wake the chip up
+const FEW = 4;
+const OWED = 16; // turns the chip may still owe an answer for
+const SURE = 3; // answers before anybody believes them: the first pictures wake the chip up
 const ONCE = 25; // milliseconds a turn counts for at most: longer ones were held up by something else
 
 /** Where to start: a phone starts modestly and earns more, a computer the other way round. */
@@ -57,8 +58,10 @@ export class Pace {
     this.pixels = step ? 6e5 : 2.5e6; // for a frame, as long as nobody knows what a pixel costs
     this.told = 0; // how often the chip said what it took
     this.price = []; // milliseconds of the chip for a million pixels, at each level
+    this.last = []; // what its last pictures say about that
     this.each = undefined; // milliseconds of the page's thread for a picture
-    this.sent = { pixels: 0, level: 0 };
+    this.owed = []; // what the chip has not answered for yet: { pixels, pictures, level }
+    this.sent = false; // whether anything was drawn in the frame before
     this.#clear();
   }
   #clear() {
@@ -70,21 +73,30 @@ export class Pace {
 
   /**
    * One turn of the loop. `took` is the time since the frame before, 0 when there was a pause; `passed` the time
-   * since the turn before in any case; `chip` what the graphics chip needed since then, undefined when nobody knows.
+   * since the turn before in any case; `chip` what the graphics chip needed for the oldest `pictures` it still
+   * owes an answer for, undefined when it has none.
    */
-  frame({ took, passed, chip }) {
-    const { seen } = this;
+  frame({ took, passed, chip, pictures = 0 }) {
     this.now += passed;
-    seen.time += Math.min(passed, WINDOW);
+    this.seen.time += Math.min(passed, WINDOW);
     if (took) this.#took(took);
-    const { pixels, level } = this.sent;
-    if (chip !== undefined && pixels) {
-      this.price[level] = priceOf(this.price[level], (chip / pixels) * 1e6);
-      this.told++;
-      if (this.told > SURE) seen.chip += (this.price[level] * pixels) / 1e6;
+    if (chip !== undefined) this.#answer(chip, pictures);
+    if (this.seen.time >= WINDOW) this.#judge();
+  }
+  /** The chip says how long it took. It may say so a few frames later. */
+  #answer(chip, pictures) {
+    let [pixels, level] = [0, 0];
+    for (let left = pictures; left > 0 && this.owed.length; ) {
+      const turn = this.owed.shift();
+      left -= turn.pictures;
+      pixels += turn.pixels;
+      level = turn.level;
     }
-    if (chip || took) this.sent.pixels = 0;
-    if (seen.time >= WINDOW) this.#judge();
+    if (!pixels) return;
+    this.last[level] = [(chip / pixels) * 1e6, ...(this.last[level] ?? [])].slice(0, FEW);
+    this.price[level] = Math.min(...this.last[level]);
+    this.told++;
+    if (this.told > SURE) this.seen.chip += (this.price[level] * pixels) / 1e6;
   }
   /** A frame came this long after the one before it. */
   #took(took) {
@@ -93,16 +105,18 @@ export class Pace {
     this.seen.frames++;
     const late = took > this.usual * 1.7;
     if (late) this.seen.late++;
-    if (this.sent.pixels) this.pixels = Math.max(1.5e5, Math.min(6e6, this.pixels * (late ? 0.8 : 1.05)));
+    if (this.sent) this.pixels = Math.max(1.5e5, Math.min(6e6, this.pixels * (late ? 0.8 : 1.05)));
+    this.sent = false;
   }
   /** What a turn cost the page's thread, and how much it asked of the chip. */
   drew({ main, pictures, pixels }) {
     this.seen.main += Math.min(main, ONCE);
     if (!pictures) return;
     this.seen.pictures += pictures;
-    this.each = priceOf(this.each, main / pictures);
-    this.sent.pixels += pixels;
-    this.sent.level = this.plan.level;
+    this.each = blend(this.each, main / pictures);
+    this.sent = true;
+    this.owed.push({ pixels, pictures, level: this.plan.level });
+    if (this.owed.length > OWED) this.owed.shift();
   }
 
   /** What share of the time they took, and of the frames that came late, each with what it may be. */

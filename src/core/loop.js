@@ -179,7 +179,7 @@ const drawAll = (now) => {
 /** Tells the pace how the time since the last frame went. */
 const measure = (now) => {
   const took = last ? now - last : 0;
-  paceNow().frame({ took, passed: turned ? now - turned : 0, chip: stage.spent?.()?.chip });
+  paceNow().frame({ took, passed: turned ? now - turned : 0, ...stage.spent?.() });
   last = turned = now;
 };
 /** Stands still while the page is busy, and goes on after it. Returns how long it still rests. */
