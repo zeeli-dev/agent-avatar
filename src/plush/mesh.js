@@ -479,7 +479,8 @@ export const mesher = () => {
       const down = i * nx + j * ny + k * nz;
       if (Math.abs(down) > 0.75) continue;
       const [d, long] = hairAt(all, px + (i - nx * down) * 5, py + (j - ny * down) * 5, pz + (k - nz * down) * 5);
-      if (d < fur + 0.8 && long > fur * 1.4 && long - d > 0.6) most = Math.max(most, d < fur + 0.1 ? 2 : 1);
+      if (d < fur + 0.1 && long > fur * 1.4 && long - d > 0.6) return 2;
+      if (d < fur + 0.8 && long > fur * 2 && long - d > 2) most = 1;
     }
     return most;
   };
@@ -826,7 +827,7 @@ export const mesher = () => {
   /** Whether a knot of a limb is so deep in the body that nobody sees it. Long hair closes around something bare. */
   const isHidden = (body, [x, y, z, deep], fur) => {
     const coat = fur < 2 && deep < 16 ? hairAt(body, x, y, z)[1] - fur : 0;
-    return deep < (coat > 2 ? coat * 0.7 : -5);
+    return deep < (coat > 2 ? coat * 0.3 : -5);
   };
   /** The same, where there is another stuff near at all. */
   const dwarfedBy = ({ scores }, near, x, y, z, fur) => {
@@ -888,15 +889,19 @@ export const mesher = () => {
   const visible = (parts, seen, corners, reach) => {
     const all = parts.length;
     const [a, b, c] = corners.map((n) => n * all);
+    const most = (p) => Math.max(seen[a + p], seen[b + p], seen[c + p]);
+    const near = (p) => most(p) > -reach - parts[p].rough / 2;
+    // Paint on something that is not even near is nowhere to be seen, however far through it reaches.
+    const under = Math.max(
+      parts.findIndex(({ op }, p) => !op && near(p)),
+      0,
+    );
     // Paint that covers all of it hides what is painted under it, and the skin unless something else is sewn on.
     const covers = (p) => parts[p].op === 2 && Math.min(seen[a + p], seen[b + p], seen[c + p]) > reach;
     let from = all - 1;
-    while (from > 0 && !covers(from)) from--;
+    while (from > under && !covers(from)) from--;
     const found = [];
-    for (let p = from; p < all; p++) {
-      const most = Math.max(seen[a + p], seen[b + p], seen[c + p]);
-      if (most > -reach - parts[p].rough / 2) found.push([most, p]);
-    }
+    for (let p = from; p < all; p++) if (near(p)) found.push([most(p), p]);
     found.sort((one, two) => two[0] - one[0]);
     const some = found.slice(0, 4).map(([, p]) => p);
     if (some.every((p) => parts[p].stuff === parts[some[0]].stuff)) return [some[0]];

@@ -316,8 +316,8 @@ void main(){
   float wide=2./max(vOver.y*vOver.y,.006),up=wide+high,sees=max(dot(n,sight),0.),
     // How deep it comes into the hair before something flat ends.
     deep=48.*max(1.-vOver.y/.12,0.)*sees/max(high,.4),
-    flat_=max(smoothstep(.15,.5,deep),smoothstep(.02,0.,vOver.y)),steep=max(sees,.04+.36*max(vOver.z,flat_)),
-    tips=(1.-vOver.z)*clamp((steep-sees)*8.,0.,1.),fall=steep*up,open_=fall*fall-high*(up+wide);
+    flat_=max(smoothstep(.15,.5,deep),smoothstep(.02,0.,vOver.y)),steep=max(sees,.04+.36*max(vOver.z,flat_)*smoothstep(0.,.08,sees)),
+    tips=(1.-vOver.z)*.7*smoothstep(.02,.03,vOver.y)*clamp((steep-sees)*8.,0.,1.),fall=steep*up,open_=fall*fall-high*(up+wide);
   float way=open_>0.?high*(up+wide)/(fall+sqrt(open_)):2.*fall;
   vec3 along=sight-n*dot(n,sight),look=n*steep+along*sqrt((1.-min(steep*steep,1.))/max(dot(along,along),1e-4));
   vec3 from_=n*up,mid=vAt-n*wide,p=from_-look*min(way,fall);float low=length(p)-wide;p=mid+p-n*low;
