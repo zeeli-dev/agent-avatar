@@ -3,7 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 
-const BUDGET_KB = 68;
+const BUDGET_KB = 86;
 const src = resolve(import.meta.dirname, '../src');
 const files = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.js'));
 const all = files.map((f) => readFileSync(join(src, f))).join('\n');

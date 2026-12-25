@@ -1,0 +1,112 @@
+// Who sews the characters, how often, and what the page notices of it.
+import { expect, test } from './fixtures.js';
+
+const add = (page, ...variants) =>
+  page.evaluate((variants) => {
+    for (const variant of variants) {
+      const a = document.createElement('agent-avatar');
+      a.setAttribute('variant', variant);
+      a.setAttribute('size', '64');
+      document.body.append(a);
+    }
+  }, variants);
+const painted = (page) =>
+  page.evaluate(
+    () =>
+      [...document.querySelectorAll('agent-avatar')].filter((a) => {
+        const canvas = a.shadowRoot.querySelector('.art');
+        const { data } = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height);
+        return data.filter((v, i) => i % 4 === 3 && v > 200).length / (data.length / 4) > 0.15;
+      }).length,
+  );
+/** Counts the nets that are handed to the graphics chip, and the workers that were asked for. */
+const count = (page) =>
+  page.addInitScript(() => {
+    window.nets = 0;
+    window.workers = 0;
+    const chip = WebGL2RenderingContext.prototype;
+    const { bufferData } = chip;
+    chip.bufferData = function (target, data, ...rest) {
+      // The floors and the program's first try have short lists.
+      if (target === this.ELEMENT_ARRAY_BUFFER && data.length > 0) nets++;
+      bufferData.call(this, target, data, ...rest);
+    };
+    window.Worker = class extends Worker {
+      constructor(...all) {
+        super(...all);
+        workers++;
+      }
+    };
+  });
+
+test('those who look the same share what was sewn, and it is kept', async ({ page }) => {
+  await count(page);
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  await add(page, 'mochi');
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(1);
+  const before = await page.evaluate(() => nets);
+  expect(await page.evaluate(() => workers)).toBeGreaterThan(0);
+  await add(page, 'mochi', 'mochi');
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(3);
+  await page.evaluate(() => document.body.replaceChildren());
+  await add(page, 'mochi');
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(1);
+  expect(await page.evaluate(() => nets)).toBe(before);
+  await add(page, 'rolo');
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(2);
+  expect(await page.evaluate(() => nets)).toBe(before + 1);
+});
+
+// A page may forbid workers with its security policy, or a browser may not have them.
+for (const [why, forbid] of [
+  ['there are no workers', () => delete window.Worker],
+  [
+    'a worker stops at once',
+    () => {
+      window.Worker = class extends EventTarget {
+        constructor() {
+          super();
+          setTimeout(() => this.onerror(new Event('error', { cancelable: true })), 50);
+        }
+        postMessage() {}
+        terminate() {}
+      };
+    },
+  ],
+  [
+    'a worker never answers',
+    () => {
+      window.Worker = class {
+        postMessage() {}
+        terminate() {}
+      };
+    },
+  ],
+])
+  test(`where ${why} the page sews, and everybody is there`, async ({ page }) => {
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.addInitScript(forbid);
+    await page.goto('/tests/browser/blank.html');
+    await page.waitForFunction(() => customElements.get('agent-avatar'));
+    await add(page, 'mochi', 'rolo');
+    await expect.poll(() => painted(page), { timeout: 20_000 }).toBe(2);
+    expect(errors).toEqual([]);
+  });
+
+test('the stage tells what pictures cost, once', async ({ page }) => {
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  await add(page, 'mochi');
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(1);
+  await page.evaluate(() => document.body.replaceChildren());
+  const [first, second] = await page.evaluate(async () => {
+    const stage = await import('/src/plush/stage.js');
+    while (stage.busy()) await new Promise(requestAnimationFrame);
+    return [stage.spent(), stage.spent()];
+  });
+  expect(first.pictures).toBeGreaterThan(0);
+  expect(first.chip).toBeGreaterThanOrEqual(0);
+  expect(second).toBeUndefined();
+});
