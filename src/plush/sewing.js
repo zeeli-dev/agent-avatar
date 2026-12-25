@@ -49,14 +49,20 @@ const program = () => `const sew=(${mesher})();onmessage=({data:[id,rows]})=>{co
 do step=work.next();while(!step.done);postMessage([id,step.value],[step.value.net,step.value.order.buffer])}`;
 
 let helpers; // nobody was asked yet; an empty list when there are none here
-let heard = 0; // when one of them was last heard of
+let watch; // the timer that gives up on them, while they are at something
 let home; // the timer that sends them there
 let ids = 0;
 const orders = new Map(); // number -> what is being sewn
 
 const dismiss = () => {
+  clearTimeout(watch);
   for (const { worker } of helpers ?? []) worker.terminate();
   helpers = [];
+};
+/** Waits for the next word of a helper, but not for ever. */
+const listen = () => {
+  clearTimeout(watch);
+  if (helpers.some(({ busy }) => busy)) watch = setTimeout(sewWithout, SILENCE);
 };
 /** Gives everybody who has nothing to do an order that nobody is at: first the ones somebody waits for. */
 const handOut = () => {
@@ -65,24 +71,28 @@ const handOut = () => {
     const [id, one] = nextOf([...orders].filter(([, one]) => !one.taken)) ?? [];
     if (!one) return;
     helper.busy = one.taken = true;
-    heard = performance.now();
     helper.worker.postMessage([id, one.rows]);
+    listen();
   }
+};
+/** There are no helpers after all. */
+const sewWithout = () => {
+  dismiss();
+  sewHere();
 };
 const helperAt = (url) => {
   const helper = { worker: new Worker(url), busy: false };
   helper.worker.onmessage = ({ data: [id, made] }) => {
-    heard = performance.now();
     helper.busy = false;
     URL.revokeObjectURL(url);
+    listen();
     handOut();
     orders.get(id)?.finish(made);
   };
   // A page may forbid them, and says so only afterwards.
   helper.worker.onerror = (event) => {
     event.preventDefault();
-    dismiss();
-    sewHere();
+    sewWithout();
   };
   return helper;
 };
@@ -115,7 +125,6 @@ export const order = (character, cell, care, { urgent, done }) => {
   const one = {
     rows,
     urgent,
-    since: performance.now(),
     finish: ({ net, order, many, parts }) => {
       if (!orders.delete(id)) return;
       if (!orders.size && helpers.length) home = setTimeout(goHome, IDLE);
@@ -131,14 +140,10 @@ export const order = (character, cell, care, { urgent, done }) => {
   if (!helpers.length) sewHere();
   return one;
 };
-/** Sews an order here on the page for so many milliseconds, unless a helper is at it and there is time. */
+/** Sews an order here on the page for so many milliseconds, unless there are helpers and there is time. */
 export const goOn = (one, long) => {
+  if (helpers?.length && long < Infinity) return;
   const now = performance.now();
-  if (helpers?.length && long < Infinity) {
-    if (now - Math.max(heard, one.since) < SILENCE) return;
-    dismiss();
-    sewHere();
-  }
   one.steps ??= sew(one.rows);
   let step;
   do step = one.steps.next();

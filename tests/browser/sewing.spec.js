@@ -1,15 +1,19 @@
 // Who sews the characters, how often, and what the page notices of it.
 import { expect, test } from './fixtures.js';
 
-const add = (page, ...variants) =>
-  page.evaluate((variants) => {
-    for (const variant of variants) {
-      const a = document.createElement('agent-avatar');
-      a.setAttribute('variant', variant);
-      a.setAttribute('size', '64');
-      document.body.append(a);
-    }
-  }, variants);
+const addAt = (page, size, ...variants) =>
+  page.evaluate(
+    ([size, variants]) => {
+      for (const variant of variants) {
+        const a = document.createElement('agent-avatar');
+        a.setAttribute('variant', variant);
+        a.setAttribute('size', size);
+        document.body.append(a);
+      }
+    },
+    [size, variants],
+  );
+const add = (page, ...variants) => addAt(page, 64, ...variants);
 const painted = (page) =>
   page.evaluate(
     () =>
@@ -31,12 +35,14 @@ const count = (page) =>
       if (target === this.ELEMENT_ARRAY_BUFFER && data.length > 0) nets++;
       bufferData.call(this, target, data, ...rest);
     };
-    window.Worker = class extends Worker {
-      constructor(...all) {
-        super(...all);
-        workers++;
-      }
-    };
+    const { Worker } = window;
+    if (Worker)
+      window.Worker = class extends Worker {
+        constructor(...all) {
+          super(...all);
+          workers++;
+        }
+      };
   });
 
 test('those who look the same share what was sewn, and it is kept', async ({ page }) => {
@@ -56,6 +62,40 @@ test('those who look the same share what was sewn, and it is kept', async ({ pag
   await add(page, 'rolo');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(2);
   expect(await page.evaluate(() => nets)).toBe(before + 1);
+});
+
+const picture = (page) =>
+  page.evaluate(() => document.querySelector('agent-avatar').shadowRoot.querySelector('.art').toDataURL());
+
+test('somebody big is there from a light net, and drawn anew from a finer one', async ({ page }) => {
+  await count(page);
+  // Whoever stands still is drawn once, unless there is something new.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/tests/browser/blank.html');
+  await page.waitForFunction(() => customElements.get('agent-avatar'));
+  // The finer one waits until somebody has seen the light one.
+  await page.evaluate(() => {
+    const { bufferData } = WebGL2RenderingContext.prototype;
+    window.sizes = [];
+    WebGL2RenderingContext.prototype.bufferData = function (target, data, ...rest) {
+      if (target === this.ELEMENT_ARRAY_BUFFER) sizes.push(data.length);
+      bufferData.call(this, target, data, ...rest);
+    };
+    const post = Worker.prototype.postMessage;
+    window.held = [];
+    Worker.prototype.postMessage = function (order) {
+      if (order[1].care.upTo > 96) held.push(() => post.call(this, order));
+      else post.call(this, order);
+    };
+  });
+  await addAt(page, 320, 'mochi');
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(1);
+  await expect.poll(() => page.evaluate(() => held.length)).toBe(1);
+  const light = await picture(page);
+  await page.evaluate(() => held.shift()());
+  await expect.poll(() => picture(page), { timeout: 15_000 }).not.toBe(light);
+  const sizes = await page.evaluate(() => window.sizes.slice(-2));
+  expect(sizes[1]).toBeGreaterThan(sizes[0] * 2);
 });
 
 // A page may forbid workers with its security policy, or a browser may not have them.
@@ -87,11 +127,16 @@ for (const [why, forbid] of [
   test(`where ${why} the page sews, and everybody is there`, async ({ page }) => {
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
+    await count(page);
     await page.addInitScript(forbid);
     await page.goto('/tests/browser/blank.html');
     await page.waitForFunction(() => customElements.get('agent-avatar'));
     await add(page, 'mochi', 'rolo');
     await expect.poll(() => painted(page), { timeout: 20_000 }).toBe(2);
+    // The finer nets, too.
+    const before = await page.evaluate(() => nets);
+    await addAt(page, 320, 'mochi');
+    await expect.poll(() => page.evaluate(() => nets), { timeout: 20_000 }).toBe(before + 1);
     expect(errors).toEqual([]);
   });
 
