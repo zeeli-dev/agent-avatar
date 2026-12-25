@@ -19,7 +19,7 @@ export default plush({
     limb([51.5, 72, 28], [51.5, 66.5, 31], 2.6, 1.3, { c: '#fffaf0', mat: 'felt', k: 0.4, pair: true, as: 'body' }),
     limb([34, 30, 0], [19, 22, 0], 8, 5.5, { ...horn, k: 1, as: 'ear' }),
     limb([19, 22, 0], [18, 9, 0], 5.5, 2, { ...horn, k: 4, as: 'ear' }),
-    ring([60, 81, 1], 37, 6.5, { ...scarf, spin: [82, 0, 0] }),
+    ring([60, 79, 1], 35.5, 7, { ...scarf, spin: [82, 0, 0] }),
     box([76, 93, 39], [7, 12, 3], 2.6, { ...scarf, spin: [0, 14, -10], as: 'hang' }),
     box([77, 96, 39], [9, 1.8, 6], 1, { c: 'honey', mat: 'knit', paint: true, spin: [0, 14, -10] }),
     limb([22, 68, 0], [12, 84, 6], 7, 6, { fur: 9, k: 5, pair: true, as: 'arm' }),

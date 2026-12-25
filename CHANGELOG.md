@@ -4,6 +4,36 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-25
+
+The toys look like the plush you would want to touch, and on phones they look as good as everywhere else.
+
+### Changed
+
+- Fur is made of hairs. Up to 70,000 of them grow out of a toy, each with its own length, bend and shade; they lie the way they are combed, curl in wool, catch the light and end in a point. Until now a coat was a pattern that only looked like fur from far away. From 80 device pixels on every avatar has them, and smaller pictures get fewer and thicker ones.
+- Hairs are trimmed around the eyes and the mouth wherever they would hang in front of them, from every side.
+- Light leaves off softly, so the bright side of a coat keeps its colour and its texture instead of ending in white. White things have a warm shade instead of a grey one.
+- On a screen with one device pixel to one of the page avatars from 40px on have twice as many pixels, so they are as smooth as on a fine screen. A page that is zoomed in with two fingers gets sharper pictures.
+- Small pictures are drawn up to twice as big as they are shown, so hairs and outlines are smooth. With many avatars at once that is the first thing to go, before anybody gets fewer pictures.
+- The first picture of a character is as well shaped as the later ones. The rough one before it, with corners where there should be none, is gone. Up to four workers sew where there are cores for them.
+- Screens with three device pixels to one of the page get all three, up to 180px; bigger avatars at least two.
+- Where one coat meets another the hairs mix, where arms used to end in a straight line.
+- Avatars move at up to 60 pictures a second, also when they only breathe or work. Until now breathing got 15 at most and work 30, small ones fewer still, and that looked like stuttering. What hardly moves gets 30.
+- Under pressure pictures get simpler first, and then everybody gets half as many, evenly. A busy page no longer makes the texture simpler, which never helped it.
+- Where a turn costs the same however many are in it, as in Safari, everybody whose turn is near is drawn in the same one.
+- Popsi and Scoop have shorter fur, and Rolo's ears and Yeti's scarf sit better.
+- The size budget is 109 kB gzipped, up from 104.
+
+### Fixed
+
+- Movement on iPhones stuttered. Asking the graphics chip when it was done stopped the page in Safari for milliseconds each time, and that was taken for a slow phone, which then got fewer and fewer pictures. Where asking is that dear nobody asks any more.
+- Movement jerked where frames come a little early and late in turn: one picture moved nothing and the next one twice as far.
+- A few slow turns while characters arrive no longer make everybody be drawn one at a time.
+- Every iPhone started with the simplest pictures: Safari says four cores for all of them, which was taken for a weak phone.
+- In Safari avatars went down to the lowest step within seconds, and idle ones stood still, on a page with a steady 60 frames a second. Frames that come a little early made ordinary ones look late, and a picture of one millisecond was taken for one of a whole frame.
+- Colours no longer run from something sewn on into the fur around it, and painted patches have clean edges.
+- `pnpm media` and `pnpm icons` hung.
+
 ## [0.10.2] - 2026-12-25
 
 ### Fixed
@@ -186,7 +216,8 @@ First public release, published to npm as `agent-avatar`.
 
 - `<agent-avatar>` web component with Mochi, Byte, Orbit, Teddy, Pip and Kero, each with four states.
 
-[Unreleased]: https://github.com/zeeli-dev/agent-avatar/compare/v0.10.2...HEAD
+[Unreleased]: https://github.com/zeeli-dev/agent-avatar/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.10.2...v0.11.0
 [0.10.2]: https://github.com/zeeli-dev/agent-avatar/compare/v0.10.1...v0.10.2
 [0.10.1]: https://github.com/zeeli-dev/agent-avatar/compare/v0.10.0...v0.10.1
 [0.10.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.9.0...v0.10.0

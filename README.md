@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/agent-avatar?color=f45120)](https://www.npmjs.com/package/agent-avatar)
-[![gzip size](https://img.shields.io/badge/gzip-102%20kB-6cb17b)](scripts/size.mjs)
+[![gzip size](https://img.shields.io/badge/gzip-108%20kB-6cb17b)](scripts/size.mjs)
 [![license](https://img.shields.io/badge/license-MIT-94999f)](LICENSE)
 
 [Docs and playground](https://avatars.zeeli.dev) · [Characters](#characters) · [Colours](#colours) · [API](#api) · [Contributing](CONTRIBUTING.md)
@@ -23,7 +23,7 @@ Agent tools show a lot of status: this sub-agent is thinking, that one needs app
 - **Real 3D, real materials.** Fur, wool, felt and knit, drawn live with WebGL2. Hover one and its eyes, then its head, then its body turn to you.
 - **It weighs something.** Press it and your finger leaves a dent, right there, while the rest of it leans away. It crouches before it jumps, its arms and ears arrive late, and when it twirls you see its back.
 - **Twelve colours.** Every character can wear any of them.
-- **Zero dependencies, 102 kB gzipped** for all 74 characters. No images or models to load.
+- **Zero dependencies, 108 kB gzipped** for all 74 characters. No images or models to load.
 - **Made for lists of agents.** All avatars share one graphics context, draw only as many pictures as a movement needs, take turns when many move at once, and stop when they scroll out of view.
 - **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still picture: only its face changes with the state. It does not follow, turn or blink.
 - **Typed.** TypeScript types, including the React JSX element.
@@ -177,14 +177,14 @@ Importing in Node or during SSR is safe. The element only renders in the browser
 ## Performance
 
 - All avatars on a page share one WebGL2 context. Each shows its picture on a small canvas of its own.
-- A character is sewn once, in the background, as a net of triangles: a light one for the first picture, then a finer one for its size. Every other avatar of the same character reuses it. The sewing is done by up to two workers from a `blob:` address; under a security policy without `worker-src blob:` the page sews by itself, a little at a time, and nothing needs to change.
-- A picture is drawn only when something moved far enough to be seen: a jump or a touch gets every frame, work up to 30 a second, breathing up to 15, and small avatars fewer than big ones. In a small list, and among eight or more, small idle avatars stand still between two moments, and the moments take turns.
+- A character is sewn once, in the background, as a net of triangles: a light one for the first picture, then a finer one for its size. Every other avatar of the same character reuses it. The sewing is done by up to four workers from a `blob:` address; under a security policy without `worker-src blob:` the page sews by itself, a little at a time, and nothing needs to change.
+- A picture is drawn only when something moved far enough to be seen: up to every frame of a 60 Hz screen, 30 a second for what hardly moves, and 15 for avatars of 32px or less at rest. In a small list, and among eight or more, small idle avatars stand still between two moments, and the moments take turns.
 - Movement always runs at real speed. A slow machine gets fewer and simpler pictures, never slow motion.
 - The page goes first. While somebody scrolls, drags something or taps something open, avatars hold still, and they go on softly afterwards. While somebody types they move at a low rate. In a closed part of the page, off screen, in a hidden tab and on a page that is being left nothing is drawn.
-- How much they take follows what it really costs: the time of the graphics chip and of the page's own thread, and how the page's frames do. Under pressure breathing gets fewer pictures first, then pictures get simpler, then everybody gets fewer, then small idle ones stand still. Phones start in the middle and earn more.
+- How much they take follows what it really costs: the time of the graphics chip and of the page's own thread, and how the page's frames do. Under pressure pictures get simpler first, then everybody gets half as many, evenly, then small idle ones stand still. If only the page's own thread is short of time, there are fewer pictures and they stay as fine. Android phones start a little lower and earn more.
 - Whoever is on screen gets a first picture first, one new character a frame. An avatar that comes back to the page shows its last picture at once.
 - Two of the same character that do the same share one picture.
-- Pictures under 48px have no single hairs, which nobody could see, and cost far less.
+- Hairs are drawn one by one, as many as a picture has pixels for. Avatars under 40px have none, which nobody could see, and cost far less.
 - Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`, never off screen.
 - The first use of a drawing program holds up the whole page for a moment, whatever it draws, so before the first picture that happens one program a frame. A page that opens with an animation can get it over with first: `await getReady()` works without an avatar, and says whether there is a graphics chip.
 - Lite mode (32px or smaller) fills the box with the toy, enlarges the face, and keeps badges still and sparkles away.

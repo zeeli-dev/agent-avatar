@@ -11,20 +11,16 @@ import { act, ease, MOMENTS } from './acting.js';
 import * as album from './album.js';
 import * as loop from './loop.js';
 import { forget, pick, plan, planned } from './moments.js';
-import { shifts } from './page.js';
+import { shifts, zoom } from './page.js';
 
 const UNASKED = ['blink', 'blinks', 'trick'];
 const HELLOS = ['laugh', 'wink', 'wow', 'wave', 'laugh', 'twirl'];
 
-// Pictures a second, at most. Breathing and slowly turning needs few; whatever is quick gets every frame there is.
+// Pictures a second. Every other frame does for whatever is slow; the rest gets every frame there is.
 const QUICK = 60;
-const EASY = 30; // a blink, a look around
-const RATE = { idle: 15, working: 30, attention: 30, done: 30, sleeping: 12, error: 15 };
-// And at least, for whatever begins between two pictures.
-const LEAST = { working: 12, attention: 12 };
-const FEW = 5;
-const STEP = 0.25; // pixels something may move from one picture to the next before anybody sees a step
-const TYPED = 10; // pictures a second while somebody types
+const EASY = 30; // whatever is slow. Fewer than that look like stuttering, and so does anything in between
+const TINY = 15; // for the smallest, who move by less than a pixel
+const SWIFT = 4; // from so many pixels a second on nothing is slow
 const ALONE = 900; // so long after its last own movement somebody is just like its twins again
 // What these play has no beginning, so everybody plays it at the same time.
 const ENDLESS = ['idle', 'working', 'sleeping'];
@@ -128,28 +124,23 @@ export class Life {
   }
   /** Pictures a second, at most. */
   get rate() {
-    // Nobody follows every frame of a small one in a list, unless it is the one they touch.
-    if (this.quick) return this.width < LIST && !this.finger && !this.near ? EASY : QUICK;
-    const rate = this.lively || this.width > BED * 1.5 ? EASY : RATE[this.state];
-    return this.width < LIST && !this.watching ? rate / 1.5 : rate;
+    // Nobody follows every frame of a tiny one in a list, unless it is the one they touch.
+    return this.width > LITE || this.finger || this.near ? QUICK : EASY;
   }
   /** When its next picture is due: as often as it moves far enough to be seen, and as the machine can. */
   next({ plan }, slow) {
     if (this.wait) return this.wait;
     if (this.hurries || !this.drawn) return 0;
-    const allowed = this.#needed * (this.#breathes ? plan.breath : plan.rate);
-    return this.moved + 1000 / (slow ? Math.min(allowed, TYPED) : allowed) - 5;
+    // A little early, because frames do not come on time.
+    return this.moved + 780 / Math.min(this.needed, slow ? EASY : plan.most);
   }
-  /** Pictures a second that show every step it makes, and no more than that. */
-  get #needed() {
-    const { rate, body } = this;
-    const acts = this.finger || this.doing || this.melts || body.airborne;
-    const least = acts ? rate / 2 : (LEAST[this.state] ?? FEW);
-    return Math.min(rate, Math.max(least, (body.flow * this.width) / 120 / STEP));
-  }
-  /** Whether it does nothing but breathe. */
-  get #breathes() {
-    return !this.lively && (this.state === 'idle' || this.state === 'sleeping');
+  /** Pictures a second that make it smooth right now. */
+  get needed() {
+    const { rate } = this;
+    if (this.quick) return rate;
+    const swift = (this.body.flow * this.width) / 120 > SWIFT;
+    if (this.width <= LITE) return swift || this.lively ? rate : TINY;
+    return swift ? rate : EASY;
   }
   /** The same name for everybody who looks just the same right now, or nothing for somebody who does not. */
   key(now) {
@@ -494,7 +485,8 @@ export class Life {
     if (this.calm || !quick()) return this.#pose(step, now);
     if (this.doing && !this.played && now - this.since > STALE * 1000) this.#end();
     this.#passes(step);
-    const ticks = Math.floor(this.left / TICK + 1e-6);
+    // To the nearest one: a clock that is a little early now and late then would stop it for a frame and hurry it after.
+    const ticks = Math.max(0, Math.round(this.left / TICK));
     this.left -= ticks * TICK;
     for (let i = 0; i < ticks; i++) this.#tick();
     return this.goes || this.melts || !!this.doing;
@@ -541,7 +533,14 @@ export class Life {
 
   /** How many device pixels to one of the page. */
   get dots() {
-    return quick() ? Math.min(2, globalThis.devicePixelRatio || 1) : 1;
+    if (!quick()) return 1;
+    // Phones have three. Somebody big looks the same with fewer, until a page is zoomed in.
+    const most = zoom > 1 ? CLOSE / this.width : Math.min(3, ENOUGH / this.width);
+    return Math.min(this.width < HAIRY || !loop.lavish() ? own() : Math.max(2, own()), Math.max(2, most));
+  }
+  /** How many times more those are than the screen has. */
+  get spare() {
+    return Math.max(1, this.dots / own());
   }
   /** Everything its picture is drawn from, at this level (see pace.js), for somebody who moves or stands still. */
   picture(level = 0, goes = true) {
@@ -562,6 +561,7 @@ export class Life {
       color,
       size: this.width * dots,
       level,
+      over: this.spare,
       brisk: dots > 1.4 && goes && this.plays && works,
       pose,
     };
@@ -582,6 +582,12 @@ export class Life {
   }
 }
 const EYES = 1 - Math.exp(-20 * TICK);
+const ENOUGH = 540; // device pixels that do for an avatar on a screen with three to one of the page,
+const CLOSE = 1000; // and for one that somebody zoomed in on
+// From here on hairs show, and a screen with one pixel to one of the page gets twice as many: they are smooth, and there
+// is more to see when the picture is enlarged.
+const HAIRY = 40;
+const own = () => (globalThis.devicePixelRatio || 1) * zoom;
 
 const watchers = new Set();
 const onMove = ({ clientX, clientY }) => {

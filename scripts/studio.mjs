@@ -5,7 +5,8 @@ import { resolve } from 'node:path';
 import { chromium } from '@playwright/test';
 
 const root = resolve(import.meta.dirname, '..');
-const PORT = '4181';
+const PORT = String(4400 + (process.pid % 500)); // one of its own, so that several can work side by side
+const BIT = 17; // milliseconds of our clock, a frame
 const URL = `http://localhost:${PORT}/tests/browser/blank.html`;
 
 export async function openStudio() {
@@ -22,19 +23,19 @@ export async function openStudio() {
   return {
     /** A page of `html`, with every avatar drawn. Without `alive`, nobody blinks or looks around. */
     async scene(width, height, html, { scale = 1, style = '', alive = false } = {}) {
-      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+      const reducedMotion = alive ? 'no-preference' : 'reduce';
+      const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale, reducedMotion });
       page.on('pageerror', (e) => {
         throw e;
       });
       await page.clock.install({ time: 0 });
-      await page.addInitScript((alive) => {
+      await page.addInitScript(() => {
         let seed = 7;
         Math.random = () => {
           seed = (seed * 16807) % 2147483647;
           return seed / 2147483647;
         };
-        Object.defineProperty(document, 'hidden', { get: () => !alive });
-      }, alive);
+      });
       await page.goto(URL);
       await page.waitForFunction(() => customElements.get('agent-avatar'));
       await page.clock.pauseAt(10_000);
@@ -52,7 +53,14 @@ export async function openStudio() {
               (a) => !a.shadowRoot.firstElementChild.hasAttribute('data-drawn'),
             ).length,
         );
-      while (await waiting()) await step(page, 100);
+      // The clock is ours, but those who sew in the background take their time.
+      const pass = async () => {
+        await step(page, 100);
+        await new Promise((r) => setTimeout(r, 20));
+      };
+      for (let i = 0; (await waiting()) && i < 1000; i++) await pass();
+      // And the finer nets come after the first pictures.
+      for (let i = 0; i < 25; i++) await pass();
       return page;
     },
     async close() {
@@ -64,7 +72,11 @@ export async function openStudio() {
 
 /** Lets `ms` pass: springs, faces and timers through the clock, the CSS animations by hand. */
 export async function step(page, ms) {
-  await page.clock.runFor(ms);
+  // The graphics chip keeps real time: it gets some after every bit, or avatars wait for their pictures and skip some.
+  for (let left = ms; left > 0; left -= BIT) {
+    await page.clock.runFor(Math.min(BIT, left));
+    await new Promise((r) => setTimeout(r, 12));
+  }
   await page.evaluate(() => {
     window.born ??= new WeakMap();
     const now = performance.now();
