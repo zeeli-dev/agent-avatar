@@ -19,13 +19,16 @@ const LITE_MAX = 32;
 const sheet = typeof CSSStyleSheet === 'undefined' ? null : new CSSStyleSheet();
 sheet?.replaceSync(BASE);
 
-let template;
-const drawing = () => {
-  template ??= Object.assign(document.createElement('template'), {
-    innerHTML: `<div class="root" role="img"><canvas class="art" aria-hidden="true"></canvas>${BADGES}${SPARKS}</div>`,
-  });
-  return template.content.cloneNode(true);
+/** Makes copies of a piece of HTML, which is only read once. */
+const copies = (html) => {
+  let template;
+  return () => {
+    template ??= Object.assign(document.createElement('template'), { innerHTML: html });
+    return template.content.cloneNode(true);
+  };
 };
+const drawing = copies('<div class="root" role="img"><canvas class="art" aria-hidden="true"></canvas></div>');
+const overlay = copies(BADGES + SPARKS);
 
 // One observer for every avatar: pause animations and moments while offscreen.
 const io =
@@ -201,6 +204,13 @@ export class AgentAvatar extends Base {
     const variant = this.getAttribute('variant');
     return CHARACTERS[VARIANTS.includes(variant) ? variant : 'mochi'];
   }
+  /** Its badges and sparkles come with the first state that shows any: a list of idle ones is only pictures. */
+  #decorate(state, badge) {
+    const { dataset, childElementCount } = this.#root;
+    put(dataset, 'badge', badge === 'off' ? 'off' : undefined);
+    if (childElementCount > 1 || state === 'idle' || (badge === 'off' && state !== 'done')) return;
+    this.#root.append(overlay());
+  }
   /** Who it is, and in which colour. Somebody new pops in. */
   #dress() {
     const { style } = this.#root;
@@ -235,7 +245,7 @@ export class AgentAvatar extends Base {
     this.#dress();
     this.#life.feel(state);
     this.#root.setAttribute('aria-label', this.getAttribute('label') ?? `Agent ${state}`);
-    put(this.#root.dataset, 'badge', this.getAttribute('badge') === 'off' ? 'off' : undefined);
+    this.#decorate(state, this.getAttribute('badge'));
     if (this.isConnected) this.#listen();
     this.#watch();
     this.#fit();

@@ -155,9 +155,14 @@ test('badge="off" hides the badge and the z z', async ({ lib }) => {
       const a = document.createElement('agent-avatar');
       for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v);
       document.body.append(a);
-      return ['.b-working', '.zzz'].map((s) => getComputedStyle(a.shadowRoot.querySelector(s)).display !== 'none');
+      return ['.b-done', '.zzz'].map((s) => {
+        const one = a.shadowRoot.querySelector(s);
+        return !!one && getComputedStyle(one).display !== 'none';
+      });
     }, attrs);
-  expect(await shown({ state: 'working' })).toEqual([true, true]);
+  expect(await shown({ state: 'idle' })).toEqual([false, false]);
+  expect(await shown({ state: 'done' })).toEqual([true, true]);
+  expect(await shown({ state: 'done', badge: 'off' })).toEqual([false, false]);
   expect(await shown({ state: 'working', badge: 'off' })).toEqual([false, false]);
 });
 
