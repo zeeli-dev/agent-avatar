@@ -84,7 +84,7 @@ test('somebody big is there from a light net, and drawn anew from a finer one', 
     const post = Worker.prototype.postMessage;
     window.held = [];
     Worker.prototype.postMessage = function (order) {
-      if (order[1].care.upTo > 96) held.push(() => post.call(this, order));
+      if (order[1].care.upTo > 0) held.push(() => post.call(this, order));
       else post.call(this, order);
     };
   });

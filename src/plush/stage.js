@@ -112,7 +112,7 @@ const prepare = () => {
   owed = [];
   clock = clockOf(gl);
   beside = gl.getExtension('KHR_parallel_shader_compile');
-  floors = [16, 40].map((across) => floorOf(gl, across));
+  floors = [28, 40].map((across) => floorOf(gl, across));
   nets = wardrobe(gl, sharpen);
   shared = gl.createBuffer();
   const step = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);

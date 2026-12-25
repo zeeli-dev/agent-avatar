@@ -1,31 +1,33 @@
-// What throws a shadow on the floor under a toy: an egg for each of its bigger parts, and where those are right now.
+// What throws a shadow on the floor under a toy: a simple shape for each of its bigger parts, and where those are right now.
 import { SHAPES } from './shaders.js';
 import { TYPES } from './shapes.js';
 
 const BODY = 8; // is no limb
-/** The bigger parts and those near the ground, each as an egg. `parts` are those of mesh.js. */
+/** A part as one or two simple shapes: where, how wide, and what the shader has to know, see `uGirth` there. */
+const simple = ({ type, low, high, ...p }) => {
+  const egg = (at, half) => ({ at, wide: half[0] * half[2], low: at[1] + half[1], girth: [...half, 0] });
+  if (type === TYPES.limb)
+    return [egg([p.x, p.y, p.z], [p.extra, p.extra, p.extra]), egg([p.sx, p.sy, p.sz], [p.end, p.end, p.end])];
+  const round = Math.max(p.extra, 0.1);
+  if (type === TYPES.drum && Math.abs(p.m[4]) > 0.9) {
+    const girth = [p.sx - round, p.sy - round, p.sz - round, round];
+    return [{ at: [p.x, p.y, p.z], wide: p.sy * p.sy, low: p.y + p.sz, girth }];
+  }
+  // A heart and a star are wide where they are high.
+  const full = type === TYPES.heart || type === TYPES.star ? 0.7 : 1;
+  return [
+    egg(
+      low.map((v, i) => (v + high[i]) / 2),
+      high.map((v, i) => ((v - low[i]) / 2) * full),
+    ),
+  ];
+};
+/** The bigger parts and those near the ground. `parts` are those of mesh.js. */
 export const shapesOf = (parts) =>
   parts
     .filter((p) => !p.op)
-    .flatMap(({ type, low, high, limb, ...p }) => {
-      const on = limb ? limb - 1 : BODY;
-      if (type === TYPES.limb)
-        return [
-          { at: [p.x, p.y, p.z], girth: [p.extra, p.extra, p.extra], limb: on },
-          { at: [p.sx, p.sy, p.sz], girth: [p.end, p.end, p.end], limb: on },
-        ];
-      if (type === TYPES.drum && Math.abs(p.m[4]) > 0.9)
-        return [
-          { at: [p.x, p.y - p.sz * 0.5, p.z], girth: [p.sx, p.sz * 0.5, p.sx], limb: on },
-          { at: [p.x, p.y + p.sz * 0.5, p.z], girth: [p.sy, p.sz * 0.5, p.sy], limb: on },
-        ];
-      // A heart and a star are wide where they are high.
-      const full = type === TYPES.heart || type === TYPES.star ? 0.7 : 1;
-      return [
-        { at: low.map((v, i) => (v + high[i]) / 2), girth: high.map((v, i) => ((v - low[i]) / 2) * full), limb: on },
-      ];
-    })
-    .map((egg) => ({ ...egg, near: (egg.girth[0] * egg.girth[2]) / (6 + Math.max(0, 106 - egg.at[1] - egg.girth[1])) }))
+    .flatMap((p) => simple(p).map((one) => ({ ...one, limb: p.limb ? p.limb - 1 : BODY })))
+    .map((one) => ({ ...one, near: one.wide / (6 + Math.max(0, 106 - one.low)) }))
     .sort((a, b) => b.near - a.near)
     .slice(0, SHAPES);
 
@@ -40,7 +42,7 @@ const smooth = (a, b, v) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
   return t * t * (3 - 2 * t);
 };
-/** `bent` and `swing` of shaders.js for the middle of one egg; what a finger does there nobody sees on the floor. */
+/** `bent` and `swing` of shaders.js for the middle of one shape; what a finger does there nobody sees on the floor. */
 export const standsAt = ({ at: [x, y, z], limb }, pose) => {
   if (limb < BODY) {
     const [set, i] = [limb < 4 ? 'A' : 'B', limb % 4];

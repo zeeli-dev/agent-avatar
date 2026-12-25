@@ -74,7 +74,7 @@ export const NUMBERS = [
   // and 1 when alpha alone says how much of a pixel is covered
   ['uInk', MOST_COLORS * 3, 3],
   ['uShape', SHAPES, 3], // what throws a shadow: where it is now,
-  ['uGirth', SHAPES, 3], // and how big
+  ['uGirth', SHAPES, 4], // and how big: an egg, or a drum: its ends, its height, and how much its edges are rounded
 ];
 const PICTURE = `layout(std140) uniform Picture{${NUMBERS.map(([name, many]) => `vec4 ${name}${many > 1 ? `[${many}]` : ''};`).join('')}};
 `;
@@ -174,6 +174,11 @@ void main(){
 /** Lists of the parts of a character: place and shape, size, turn, and what it is made of. */
 export const LISTS = 4;
 // How far a point is from a part, the same as in mesh.js.
+const DRUM = `float drum(vec3 p,float h,float r1,float r2){
+  vec2 q=vec2(length(p.xz),p.y),k1=vec2(r2,h),k2=vec2(r2-r1,2.*h),ca=vec2(q.x-min(q.x,(q.y<0.)?r1:r2),abs(q.y)-h),
+  cb=q-k1+k2*clamp(dot(k1-q,k2)/dot(k2,k2),0.,1.);
+  return((cb.x<0.&&ca.y<0.)?-1.:1.)*sqrt(min(dot(ca,ca),dot(cb,cb)));}
+`;
 const PARTS = `layout(std140) uniform Parts{vec4 uAt[${MOST_PARTS}],uSize[${MOST_PARTS}],uSpin[${MOST_PARTS}],uStuff[${MOST_PARTS}];};
 vec3 unspin(vec4 q,vec3 v){vec3 u=-q.xyz;return v+2.*cross(u,cross(u,v)+q.w*v);}
 float limb(vec3 p,vec3 a,vec3 b,float r1,float r2){
@@ -186,11 +191,7 @@ float heart(vec2 p){p.x=abs(p.x);
   if(p.y+p.x>1.)return length(p-vec2(.25,.75))-.35355;
   vec2 a=p-vec2(0,1),b=p-.5*max(p.x+p.y,0.);
   return sqrt(min(dot(a,a),dot(b,b)))*sign(p.x-p.y);}
-float drum(vec3 p,float h,float r1,float r2){
-  vec2 q=vec2(length(p.xz),p.y),k1=vec2(r2,h),k2=vec2(r2-r1,2.*h),ca=vec2(q.x-min(q.x,(q.y<0.)?r1:r2),abs(q.y)-h),
-  cb=q-k1+k2*clamp(dot(k1-q,k2)/dot(k2,k2),0.,1.);
-  return((cb.x<0.&&ca.y<0.)?-1.:1.)*sqrt(min(dot(ca,ca),dot(cb,cb)));}
-float part(int i,vec3 p){
+${DRUM}float part(int i,vec3 p){
   vec4 at=uAt[i],s=uSize[i];int t=int(at.w);
   if(t==1)return limb(p,at.xyz,s.xyz,s.w,uSpin[i].x);
   p=unspin(uSpin[i],p-at.xyz);
@@ -327,7 +328,8 @@ void main(){
   float reach=min(full,own*1.3+.4)*(1.-front);
   if((uFine.x<.5||high<.01)&&full>.4&&front<1.){
     // Smaller than a pixel a hair is only a colour: the coat is one soft skin of locks, uneven where it ends.
-    float lock=lockAt(p,full);a=smoothstep(-.04,.16,.27+.75*lock-low/full);if(a<.04)discard;
+    // Where parts meet, the eye that finds its way past one of them would see through the toy.
+    float lock=lockAt(p,full);a=smoothstep(-.04,.16,(vParts.y>0u?1.2:.5)+.5*lock-low/full);if(a<.04)discard;
     float v=lit*.83+(texture(uNoise,p*(mat==1?.045:.028)).g-.5)*.3+(lock-.5)*(.3+lit*.35)+back*.24-rim*max(lit,0.)*.4-.05;
     col=cheeks(inkAt(v),p,v,front)*a;}
   else{
@@ -374,14 +376,15 @@ void main(){
   o=vec4(min(col,vec3(a)),a)/(uFine.w<1.?sqrt(max(a,1e-3)):1.);}`;
 
 // What the toy takes from the light on the floor under it: dark where it touches, soft where it hovers. It is so
-// soft that a net of some knots is enough, and the toy only an egg for each of its bigger parts.
-export const FLOOR = `${HEAD}${PICTURE}${POSE}
-uniform float uLayer; // how many squares the net has each way
+// soft that a net of some knots is enough, and the toy only an egg or a drum for each of its bigger parts.
+export const FLOOR = `${HEAD}${PICTURE}${POSE}${DRUM}uniform float uLayer; // how many squares the net has each way
 out float vDark;
 float toy(vec3 p){
   float best=60.;
   for(int i=0;i<${SHAPES};i++){vec3 r=uGirth[i].xyz;if(r.x<=0.)break;
-    vec3 q=p-uShape[i].xyz;float a=length(q/r),b=length(q/(r*r));best=min(best,a*(a-1.)/max(b,1e-4));}
+    vec3 q=p-uShape[i].xyz;float round_=uGirth[i].w;
+    if(round_>0.){best=min(best,drum(q,r.z,r.x,r.y)-round_);continue;}
+    float a=length(q/r),b=length(q/(r*r));best=min(best,a*(a-1.)/max(b,1e-4));}
   return best;}
 void main(){
   int row=int(uLayer)+1;vec2 at=vec2(gl_VertexID%row,gl_VertexID/row)*2./uLayer-1.;
