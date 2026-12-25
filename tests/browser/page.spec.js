@@ -97,8 +97,10 @@ test('on a chip that needs a fifth of a second for a picture a hello takes as lo
 });
 
 test('typing slows them down, and they do not stop', async ({ lib }) => {
-  await show(lib, `<input />${BUSY}`);
+  await show(lib, `<input style="position:fixed" /><div style="position:fixed;top:40px">${BUSY}</div>${LONG}`);
   await lib.locator('input').focus();
+  // An answer comes in below at the same time, and the page follows it.
+  await lib.evaluate(() => setInterval(() => scrollBy(0, 3), 40));
   const typing = lib.keyboard.type('a text that takes a second to type', { delay: 50 });
   const during = await pictures(lib, 200, 1200);
   await typing;

@@ -8,6 +8,8 @@ const TAP = 130; // a finger that stays longer than this is no tap
 const LEAVE = 320; // a tap may open another page: that gets this long to come up
 const TYPING = 500;
 const TOY = 'agent-avatar';
+const ROLLS = /^( |Arrow(Up|Down)|Page(Up|Down)|Home|End)$/;
+const WRITES = 'input,textarea,select,[contenteditable]';
 const FAR = 6; // pixels a pressed pointer moves before it is dragging something
 
 let until = 0; // nobody draws before this
@@ -61,8 +63,8 @@ const HEARD = {
     release();
   },
   dragover: () => hold(AFTER),
-  keydown: () => {
-    input = now();
+  keydown: ({ key, target }) => {
+    if (ROLLS.test(key) && !target?.closest?.(WRITES)) input = now();
   },
   input: () => {
     typed = now() + TYPING;
