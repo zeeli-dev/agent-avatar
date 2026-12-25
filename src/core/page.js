@@ -5,7 +5,8 @@ const now = () => performance.now();
 const AFTER = 160; // so long after the last bit of scrolling or dragging it is over
 const GLIDE = 4000; // a flick keeps a list rolling for this long, without a finger
 const TAP = 130; // a finger that stays longer than this is no tap
-const LEAVE = 320; // a tap may open another page: that gets this long to come up
+const LEAVE = 320; // another page gets this long to come up
+const ANSWER = 90; // and whatever else a tap does this long, where the browser says when a page opens
 const TYPING = 500;
 const TOY = 'agent-avatar';
 const ROLLS = /^( |Arrow(Up|Down)|Page(Up|Down)|Home|End)$/;
@@ -55,7 +56,7 @@ const HEARD = {
     addEventListener('pointermove', dragged, QUIETLY);
   },
   pointerup: () => {
-    if (pressed?.opens) hold(LEAVE);
+    if (pressed?.opens) hold(globalThis.navigation ? ANSWER : LEAVE);
     release();
   },
   pointercancel: () => {

@@ -249,22 +249,29 @@ test.describe('on a phone', () => {
   const { userAgent, viewport, deviceScaleFactor, isMobile, hasTouch } = devices['Pixel 7'];
   test.use({ userAgent, viewport, deviceScaleFactor, isMobile, hasTouch });
 
-  test('a tap that opens something waits for no picture', async ({ lib }) => {
-    await show(lib, `<button style="padding:20px">${BUSY.replace('>', ' area="button">')}</button>${BUSY}`);
-    await lib.waitForTimeout(1000);
-    await lib.evaluate(() => {
+  /** Taps a button with a toy in it, and tells when the pictures after that came. */
+  const tapped = async (page, opens) => {
+    await show(page, `<button style="padding:20px">${BUSY.replace('>', ' area="button">')}</button>${BUSY}`);
+    await page.waitForTimeout(1000);
+    await page.evaluate((opens) => {
       addEventListener('click', () => {
         window.tapped = performance.now();
+        if (opens) history.pushState({}, '', '?opened');
       });
-    });
-    await lib.locator('button').tap();
-    await lib.waitForTimeout(1500);
-    const [soon, later] = await lib.evaluate(() => [
-      chip.pictures.filter((at) => at > tapped && at < tapped + 250).length,
-      chip.pictures.filter((at) => at > tapped + 300).length,
-    ]);
-    expect(soon).toBe(0);
-    expect(later).toBeGreaterThan(3);
+    }, opens);
+    await page.locator('button').tap();
+    await page.waitForTimeout(1500);
+    return page.evaluate(() => chip.pictures.filter((at) => at > tapped).map((at) => at - tapped));
+  };
+  test('a tap that opens a page waits for no picture', async ({ lib }) => {
+    const after = await tapped(lib, true);
+    expect(after[0]).toBeGreaterThan(250);
+    expect(after.length).toBeGreaterThan(3);
+  });
+  test('a tap that opens none is answered at once', async ({ lib }) => {
+    const after = await tapped(lib, false);
+    expect(after[0]).toBeGreaterThan(50);
+    expect(after[0]).toBeLessThan(200);
   });
 
   const step = (page) => page.evaluate(async () => (await import('/src/core/loop.js')).paceNow().step);
