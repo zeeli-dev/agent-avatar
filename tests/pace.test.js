@@ -24,7 +24,7 @@ const changes = (steps) => steps.filter((step, i) => i && step !== steps[i - 1])
 
 test('a phone starts modestly, a computer with everything', () => {
   assert.equal(startFor({ coarse: false, cores: 10, memory: 8 }), 0);
-  assert.equal(startFor({ coarse: true, cores: 8, memory: 8 }), 2);
+  assert.equal(startFor({ coarse: true, cores: 8, memory: 8 }), 1);
   assert.ok(startFor({ coarse: true, cores: 4, memory: 8 }) > startFor({ coarse: true, cores: 8, memory: 8 }));
   assert.ok(startFor({ coarse: true, cores: 8, memory: 2 }) > 2);
   assert.ok(startFor({ coarse: false, cores: 2, memory: 4 }) > 0);
@@ -69,6 +69,26 @@ test('a machine in between finds its step and does not go up and down', () => {
 test('late frames count, unless avatars have hardly anything to do with them', () => {
   assert.ok(play(new Pace(0), 6, [3, 2, 1], { late: 0.4 }).at(-1) >= 2);
   assert.equal(play(new Pace(0), 6, [0.1, 0.1, 0.1], { late: 0.4, main: 0.05 }).at(-1), 0);
+});
+
+test('a chip that takes its time because it has so little to do is not given less', () => {
+  const pace = new Pace(1);
+  let sent = 0;
+  for (let i = 0; i < 60 * 20; i++) {
+    // Every third picture is quick; the others wait for a chip that has to wake up first.
+    const chip = sent ? (sent % 3 ? 45 : 1) : undefined;
+    pace.frame({ took: FRAME, passed: FRAME, chip: i % 3 === 1 ? chip : undefined });
+    if (i % 3) continue;
+    sent++;
+    pace.drew({ main: 0.4, pictures: 1, pixels: 3e5 });
+  }
+  assert.ok(pace.step <= 1, `${pace.step}`);
+});
+
+test('late frames while a page opens, before anybody is drawn, are not theirs', () => {
+  const pace = new Pace(1);
+  for (let i = 0; i < 120; i++) pace.frame({ took: i % 2 ? FRAME * 3 : FRAME, passed: FRAME * 2, chip: undefined });
+  assert.equal(pace.step, 1);
 });
 
 test('a frame never asks for more than a share of the chip, and always for something', () => {

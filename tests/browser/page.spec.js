@@ -278,7 +278,7 @@ test.describe('on a phone', () => {
   test('it starts modestly and earns more, or gives up more', async ({ lib }) => {
     await show(lib, BUSY.repeat(6));
     const start = await step(lib);
-    expect(start).toBeGreaterThan(1);
+    expect(start).toBeGreaterThan(0);
     await expect.poll(() => step(lib), { timeout: 20_000 }).toBeLessThan(start);
     await lib.evaluate(() => {
       chip.cost = [4000, 2000, 900];

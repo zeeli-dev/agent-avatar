@@ -31,11 +31,18 @@ const SHARE = 0.22; // how much of a frame the chip may work for avatars
 const TURN = 2; // milliseconds of the page's thread a frame may take, and for somebody nobody has seen yet
 const FIRST = 6;
 
-const blend = (old, now) => (old === undefined ? now : old + (now - old) * 0.25);
+const blend = (old, now, share = 0.25) => (old === undefined ? now : old + (now - old) * share);
+/**
+ * What a chip can do shows in its quicker pictures. The slow ones say that somebody else was at it too, or that
+ * it had so little to do that it took its time: whoever gives it less because of that makes it slower still.
+ */
+const priceOf = (old, now) => blend(old, now, now < old ? 0.5 : 0.02);
+const SURE = 3; // pictures before anybody believes the price: the first ones wake the chip up
+const ONCE = 25; // milliseconds a turn counts for at most: longer ones were held up by something else
 
 /** Where to start: a phone starts modestly and earns more, a computer the other way round. */
 export const startFor = ({ coarse, cores = 8, memory = 8 }) => {
-  if (coarse) return cores <= 4 || memory <= 4 ? 4 : 2;
+  if (coarse) return cores <= 4 || memory <= 4 ? 3 : 1;
   return cores <= 2 || memory <= 2 ? 2 : 0;
 };
 
@@ -48,13 +55,14 @@ export class Pace {
     this.raised = -Infinity; // when there was more, last
     this.now = 0;
     this.pixels = step ? 6e5 : 2.5e6; // for a frame, as long as nobody knows what a pixel costs
+    this.told = 0; // how often the chip said what it took
     this.price = []; // milliseconds of the chip for a million pixels, at each level
     this.each = undefined; // milliseconds of the page's thread for a picture
     this.sent = { pixels: 0, level: 0 };
     this.#clear();
   }
   #clear() {
-    this.seen = { time: 0, frames: 0, late: 0, chip: 0, known: false, main: 0 };
+    this.seen = { time: 0, frames: 0, late: 0, chip: 0, main: 0, pictures: 0 };
   }
   get plan() {
     return STEPS[this.step];
@@ -69,11 +77,11 @@ export class Pace {
     this.now += passed;
     seen.time += Math.min(passed, WINDOW);
     if (took) this.#took(took);
-    if (chip !== undefined) {
-      seen.known = true;
-      seen.chip += chip;
-      const { pixels, level } = this.sent;
-      if (chip && pixels) this.price[level] = blend(this.price[level], (chip / pixels) * 1e6);
+    const { pixels, level } = this.sent;
+    if (chip !== undefined && pixels) {
+      this.price[level] = priceOf(this.price[level], (chip / pixels) * 1e6);
+      this.told++;
+      if (this.told > SURE) seen.chip += (this.price[level] * pixels) / 1e6;
     }
     if (chip || took) this.sent.pixels = 0;
     if (seen.time >= WINDOW) this.#judge();
@@ -89,17 +97,18 @@ export class Pace {
   }
   /** What a turn cost the page's thread, and how much it asked of the chip. */
   drew({ main, pictures, pixels }) {
-    this.seen.main += main;
+    this.seen.main += Math.min(main, ONCE);
     if (!pictures) return;
-    this.each = blend(this.each, main / pictures);
+    this.seen.pictures += pictures;
+    this.each = priceOf(this.each, main / pictures);
     this.sent.pixels += pixels;
     this.sent.level = this.plan.level;
   }
 
   /** What share of the time they took, and of the frames that came late, each with what it may be. */
   #shares() {
-    const { time, frames, late, chip, main, known } = this.seen;
-    const ours = !known || chip / time > OURS || main / time > OURS;
+    const { time, frames, late, chip, main } = this.seen;
+    const ours = !this.told || chip / time > OURS || main / time > OURS;
     return [
       [chip / time, CHIP],
       [main / time, MAIN],
@@ -107,9 +116,11 @@ export class Pace {
     ];
   }
   #judge() {
-    const { time } = this.seen;
+    const { time, pictures } = this.seen;
     const shares = this.#shares();
     this.#clear();
+    // Who draws nothing learns nothing: while a page opens many a frame is late.
+    if (!pictures) return;
     if (shares.some(([share, { most }]) => share > most)) {
       this.#lower(shares.some(([share, { most }]) => share > most * 2) ? 2 : 1);
       return;
