@@ -374,7 +374,8 @@ void main(){
           v+=al*(lit*deep*1.08+tone*(.35+.65*lies)*mix(.5,1.,lit)+back*.62*lies*lies-rim*max(lit,0.)*.5+hh*.05-.06);a+=al;}
         if(a>0.){v/=a;col=cheeks(inkAt(v),p,v,front)*a;}}}
     // Skin, thread and glass: what is under the hair, and the face.
-    if(open_>0.&&a<.96){
+    // In a corner beside something short there is more fur behind: no eye gets past it there, but under a hem it does.
+    if((open_>0.||vOver.z>.08+.9*max(n.y,0.)*max(n.y,0.))&&a<.96){
       vec3 c;float fibre=texture(uNoise,p*vec3(.5,.14,.5)).r,grain=(texture(uNoise,p*.21).g-.5)*(1.-.5*calm);
       if(mat==4)c=inkAt(lit*.86+grain*.05+rim*.12+pow(max(dot(reflect(-sight,n),KEY),0.),14.)*.22);
       else if(mat==3){vec3 v=p*vec3(.95,.8,.95);float st=abs(fract(v.y+abs(fract(atan(v.x-57.,v.z)*9.)-.5))-.5)*2.;
