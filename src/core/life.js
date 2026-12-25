@@ -6,7 +6,7 @@
 // What a state or a moment looks like is in acting.js, what a body makes of it in plush/motion.js.
 import { faceNumbers, mood } from '../plush/face.js';
 import { Body, rest } from '../plush/motion.js';
-import { able, draw, quick, ROOM, ready, whenBack, whenGone } from '../plush/stage.js';
+import { able, busy, draw, known, quick, ROOM, ready, whenBack, whenGone } from '../plush/stage.js';
 import { act, ease, MOMENTS } from './acting.js';
 
 const rand = (min, max) => min + Math.random() * (max - min);
@@ -99,8 +99,14 @@ const moveAll = (now) => {
 const drawUnseen = () => {
   let left = quick() ? budget : 1;
   const jobs = [];
+  let isNew = false;
   for (const life of unseen) {
     if (left <= 0) break;
+    // Meeting somebody takes the graphics chip a moment: one a frame.
+    if (life.width && !known(life.character)) {
+      if (isNew) continue;
+      isNew = true;
+    }
     unseen.delete(life);
     if (!life.width) continue;
     const job = life.picture();
@@ -117,9 +123,9 @@ function frame(now) {
   if (ready()) drawUnseen();
   const done = performance.now();
   if (!quick()) free = done + Math.min(PAUSE, done - now);
-  running = done >= free && (unseen.size > 0 || next - now < 30);
+  running = done >= free && (unseen.size > 0 || busy() || next - now < 30);
   if (running) requestAnimationFrame(frame);
-  else if (unseen.size) run();
+  else if (unseen.size || busy()) run();
   else if (next < Infinity) nap = setTimeout(run, next - now - 8);
 }
 whenBack(() => {

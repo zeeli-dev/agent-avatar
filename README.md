@@ -182,6 +182,7 @@ Importing in Node or during SSR is safe. The element only renders in the browser
 - When many move at once they take turns, within a budget per frame that follows the speed of the machine. In a list of hundreds, faces may update a little later; the page keeps scrolling.
 - One shared `IntersectionObserver` stops avatars off screen, and nothing happens in a hidden tab.
 - Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`.
+- The first use of a drawing program holds up the whole page for a moment, whatever it draws, so before the first picture that happens one program a frame. A page that opens with an animation can get it over with first: `await getReady()` works without an avatar, and says whether there is a graphics chip.
 - Lite mode (32px or smaller) fills the box with the toy, enlarges the face, and keeps badges still and sparkles away.
 
 ## Browser support

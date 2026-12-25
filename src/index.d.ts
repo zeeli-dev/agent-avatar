@@ -123,6 +123,12 @@ export const CHARACTERS: Record<AvatarVariant, Character>;
 export const SETS: { id: AvatarSet; title: string }[];
 /** Light, main and deep shade of every colour. */
 export const COLORS: Record<AvatarColor, [string, string, string]>;
+/**
+ * Gets the drawing ready before there is an avatar to draw. True once pictures can move, false where there is no
+ * graphics chip. The first use of a drawing program holds up the whole page for a moment, so ask for this while
+ * nothing on it moves. Not needed otherwise: the first avatar does the same.
+ */
+export function getReady(): Promise<boolean>;
 export class AgentAvatar extends HTMLElement {
   /** Says hello: a laugh, a wink, a wave, a twirl. The same as when the pointer arrives. */
   greet(): void;
