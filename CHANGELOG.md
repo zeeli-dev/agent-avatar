@@ -4,6 +4,17 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
+### Added
+
+- `getReady()` gets the drawing ready before there is an avatar on the page, so that a page can do it while nothing on it moves. It says whether there is a graphics chip.
+
+### Changed
+
+- The first pictures no longer hold up the page for half a second: the programs are used for the first time one a frame, and one new character a frame is made. Every picture is the same as before, to the pixel.
+- Without a graphics chip the page no longer stands still while the first pictures are drawn, which took seconds: they are fetched once they are done.
+
 ## [0.8.2] - 2026-12-24
 
 ### Fixed
@@ -136,7 +147,8 @@ First public release, published to npm as `agent-avatar`.
 
 - `<agent-avatar>` web component with Mochi, Byte, Orbit, Teddy, Pip and Kero, each with four states.
 
-[Unreleased]: https://github.com/zeeli-dev/agent-avatar/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/zeeli-dev/agent-avatar/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.8.2...v0.9.0
 [0.7.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zeeli-dev/agent-avatar/releases/tag/v0.6.0
 [0.5.0]: https://github.com/zeeli-dev/agent-avatar/commits/main

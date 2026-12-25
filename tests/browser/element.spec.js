@@ -250,6 +250,7 @@ test('without graphics there is a plain friend, and no error', async ({ page }) 
   await page.addInitScript(() => delete window.WebGL2RenderingContext);
   await page.goto('/tests/browser/blank.html');
   await page.waitForFunction(() => customElements.get('agent-avatar'));
+  expect(await page.evaluate(async () => (await import('/src/index.js')).getReady())).toBe(false);
   expect((await mount(page, { state: 'done' })).s).toBe('done');
   expect(
     await page.evaluate(() => {
@@ -342,6 +343,37 @@ test('a graphics chip that refuses the pictures leaves a plain friend', async ({
   await expect.poll(() => plain(0)).toBe(true);
   await mount(page, {});
   expect(await plain(1)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('getReady tries every program before anybody is there, one a frame', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  // A machine with a graphics chip, as far as the library can tell.
+  await page.addInitScript(() => {
+    const chip = WebGL2RenderingContext.prototype;
+    const { getParameter, drawArrays } = chip;
+    chip.getParameter = function (name) {
+      return name === 37446 ? 'A graphics chip' : getParameter.call(this, name);
+    };
+    window.frame = 0;
+    window.uses = new Map();
+    const count = () => requestAnimationFrame(count, frame++);
+    count();
+    chip.drawArrays = function (...rest) {
+      const program = this.getParameter(this.CURRENT_PROGRAM);
+      if (!uses.has(program)) uses.set(program, frame);
+      drawArrays.apply(this, rest);
+    };
+  });
+  await page.goto('/tests/browser/blank.html');
+  expect(await page.evaluate(async () => (await import('/src/index.js')).getReady())).toBe(true);
+  const frames = await page.evaluate(() => [...uses.values()]);
+  expect(frames).toHaveLength(4);
+  expect(new Set(frames).size).toBe(4);
+  await mount(page, { variant: 'rolo', size: '64' });
+  await expect.poll(() => painted(page), { timeout: 15_000 }).toEqual([true]);
+  expect(await page.evaluate(() => uses.size)).toBe(4);
   expect(errors).toEqual([]);
 });
 

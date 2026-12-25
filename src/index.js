@@ -10,6 +10,7 @@ export { CHARACTERS, SETS, VARIANTS } from './characters/index.js';
 export { COLORS } from './core/colors.js';
 export { STATES } from './core/parts.js';
 export { AgentAvatar } from './element.js';
+export { getReady } from './plush/stage.js';
 
 if (typeof customElements !== 'undefined' && !customElements.get('agent-avatar')) {
   customElements.define('agent-avatar', AgentAvatar);

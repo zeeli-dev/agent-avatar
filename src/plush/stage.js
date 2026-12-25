@@ -27,9 +27,15 @@ const PATIENCE = 4000; // how long a lost graphics chip may stay away, in millis
 let gl;
 let waiting;
 let slow = false;
+let patient = false; // whether pictures are fetched only when they are done, so that the page never waits
+let owed; // what the graphics chip is not done with yet, with the fence behind it
+// Who the programs are tried on.
+const NOBODY = { name: '', color: 'indigo', accent: 'indigo' };
+
 let programs;
 let making; // the programs while they compile
 let beside; // the extension that says when they are done
+let firsts = []; // what a graphics chip does slowly the first time; one of them a frame, before any picture
 let noise;
 let blocks = new Map(); // character name -> { packed, parts, textures }
 
@@ -96,12 +102,12 @@ const start = () => {
   if (typeof WebGL2RenderingContext === 'undefined') return;
   const canvas = document.createElement('canvas');
   const wanted = { antialias: false, depth: false, powerPreference: 'low-power' };
-  const context = (quickly) => canvas.getContext('webgl2', { ...wanted, failIfMajorPerformanceCaveat: quickly });
-  gl = context(true);
+  gl = canvas.getContext('webgl2', { ...wanted, failIfMajorPerformanceCaveat: true });
   if (!gl) {
-    // No graphics chip: still a picture, drawn when something changes and not in between.
-    slow = true;
-    gl = context(false);
+    // No graphics chip: still a picture, drawn when something changes and not in between. It stays on the canvas
+    // until it is fetched.
+    slow = patient = true;
+    gl = canvas.getContext('webgl2', { ...wanted, preserveDrawingBuffer: true });
   }
   if (!gl) return;
   const about = gl.getExtension('WEBGL_debug_renderer_info');
@@ -121,31 +127,44 @@ const start = () => {
 };
 const prepare = () => {
   blocks = new Map();
+  firsts = [];
+  owed = undefined;
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
     gl = null;
     return;
   }
   beside = gl.getExtension('KHR_parallel_shader_compile');
   gl.bindVertexArray(gl.createVertexArray());
-  // Without a graphics chip the page waits for every program, so there is one for all sizes.
+  if (!slow) compile();
+};
+// Without a graphics chip there is one program for all sizes, and none before there is somebody to draw.
+const compile = () => {
   making = [NOISE, BAKE, DRAW, ...(slow ? [] : [SMALL])].map(begin);
 };
 const collect = () => {
   if (beside && making.some((program) => !gl.getProgramParameter(program, beside.COMPLETION_STATUS_KHR))) return;
-  const [clouds, bake, large, small = large] = making.map(finish);
+  const [clouds, blocky, large, small = large] = making.map(finish);
   making = undefined;
-  programs = { bake, large, small };
+  programs = { bake: blocky, large, small };
   for (const { program, at } of [large, small]) {
     gl.useProgram(program);
     for (const [i, name] of BLOCKS.entries()) gl.uniform1i(at[name], i);
   }
-  gl.useProgram(clouds.program);
-  [noise] = blocksOf(
-    [[gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]],
-    [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE],
-    gl.REPEAT,
-    clouds.at,
-  );
+  const makeNoise = () => {
+    gl.useProgram(clouds.program);
+    [noise] = blocksOf(
+      [[gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]],
+      [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE],
+      gl.REPEAT,
+      clouds.at,
+    );
+  };
+  // Every program is finished only by its first use, however small, and the whole page waits for that.
+  const dot = (size) => () => drawOne({ character: NOBODY, pose: { zoom: 1 }, size, wide: 1, px: 1, x: 0, y: 0 });
+  const bakeNobody = () => bake(NOBODY.name, pack([]), { limbs: [], of: [], reach: [] });
+  // Without a graphics chip the pictures themselves are the wait.
+  if (slow) makeNoise();
+  else firsts = [makeNoise, bakeNobody, dot(HAIRLESS), dot(1), () => forget(NOBODY.name)];
 };
 
 const onBack = new Set();
@@ -159,7 +178,7 @@ export const whenGone = (goodbye) => onGone.add(goodbye);
 const giveUp = (why) => {
   console.warn(why);
   gl = null;
-  programs = making = undefined;
+  programs = making = owed = undefined;
   for (const goodbye of onGone) goodbye();
 };
 
@@ -168,16 +187,53 @@ export const able = () => {
   if (gl === undefined) start();
   return gl !== null;
 };
+/** Sends off everything asked for so far. `jobs` are the pictures in it, for when it is done. */
+const send = (jobs) => {
+  owed = { jobs, fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
+  gl.flush();
+};
+/** Whether the graphics chip is still at it. Hands the pictures over once they are done. */
+export const busy = () => {
+  if (!owed) return false;
+  if (gl.getSyncParameter(owed.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
+  const { jobs, fence } = owed;
+  owed = undefined;
+  gl.deleteSync(fence);
+  if (jobs.length) handOver(jobs);
+  return false;
+};
 /** Whether it can be drawn right now; the first moments of a page go to getting ready. */
 export const ready = () => {
-  if (able() && making) {
+  if (!able() || busy() || gl.isContextLost()) return false;
+  if (!programs && !making) compile();
+  if (making) {
     try {
       collect();
     } catch (error) {
       giveUp(error);
     }
+  } else if (firsts.length) {
+    // Sent off at once: what waits in line would all happen together with the first picture.
+    firsts.shift()();
+    send([]);
   }
-  return !!programs;
+  return !!programs && !firsts.length && !owed;
+};
+let soon;
+/**
+ * Gets everything ready before there is anybody to draw, a step a frame, and says whether pictures can move here.
+ * A page asks for this while nothing on it moves: the first use of a program holds up the whole page.
+ */
+export const getReady = () => {
+  soon ??= new Promise((done) => {
+    const look = () => {
+      if (!able() || slow) done(false);
+      else if (ready()) done(true);
+      else requestAnimationFrame(look);
+    };
+    look();
+  });
+  return soon;
 };
 /** Whether there is a graphics chip, so pictures may move. */
 export const quick = () => !slow;
@@ -199,17 +255,15 @@ const giveParts = (at, { packed, parts }) => {
   gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, parts);
 };
 
-const baked = (character) => {
-  const kept = blocks.get(character.name);
-  if (kept) {
-    blocks.delete(character.name);
-    blocks.set(character.name, kept);
-    return kept;
-  }
-  const packed = pack(character.parts);
+const forget = (name) => {
+  const { parts, textures } = blocks.get(name);
+  gl.deleteBuffer(parts);
+  for (const texture of textures) gl.deleteTexture(texture);
+  blocks.delete(name);
+};
+const bake = (name, packed, rig) => {
   const { at } = programs.bake;
   gl.useProgram(programs.bake.program);
-  const rig = rigFor(character);
   const parts = partsOf(packed, rig);
   giveParts(at, { packed, parts });
   const each = (number) =>
@@ -234,14 +288,19 @@ const baked = (character) => {
     ...blocksOf([weight, weight], fine.NEAR, edge, at, 2),
   ];
   const made = { packed, parts, textures };
-  blocks.set(character.name, made);
-  if (blocks.size > KEPT) {
-    const [oldest, { parts, textures }] = blocks.entries().next().value;
-    gl.deleteBuffer(parts);
-    for (const texture of textures) gl.deleteTexture(texture);
-    blocks.delete(oldest);
-  }
+  blocks.set(name, made);
+  if (blocks.size > KEPT) forget(blocks.keys().next().value);
   return made;
+};
+/** Whether somebody's blocks are there already, so that a picture costs only itself. */
+export const known = ({ name }) => blocks.has(name);
+const baked = (character) => {
+  const { name } = character;
+  const kept = blocks.get(name);
+  if (!kept) return bake(name, pack(character.parts), rigFor(character));
+  blocks.delete(name);
+  blocks.set(name, kept);
+  return kept;
 };
 
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
@@ -357,6 +416,13 @@ export const draw = (jobs) => {
   if (gl.canvas.height < h) gl.canvas.height = h;
   gl.disable(gl.BLEND);
   for (const job of jobs) drawOne(job);
+  if (!patient) {
+    handOver(jobs);
+    return;
+  }
+  send(jobs);
+};
+const handOver = (jobs) => {
   // Lost while it drew: what the page shows stays.
   if (gl.isContextLost()) return;
   if (handsOver === undefined) look(jobs[0]);
