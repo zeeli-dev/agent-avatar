@@ -433,13 +433,13 @@ export const mesher = () => {
     return LEVEL * (1 - Math.min(far / FAR, 0.75));
   };
   /**
-   * How round it looks along one way, where the skin falls away by `fall`. Long hair is never so even that it looks
-   * flat.
+   * How round it looks along one way, where the skin falls away by `fall`. Long hair is never so even that it ends
+   * like a wall, unless the skin goes on level or rises.
    */
   const roundness = (over, tall, high, fall, wide) => {
     const further = tall > 0.77 && wide < FLAT * 6 ? furthest(over, tall, high, wide) : 0;
     const round = Math.sqrt(2 / (Math.max(wide, 2) * (1 + further * further * 6)));
-    if (tall > 5.76) return clamp(round, LEVEL, 1);
+    if (tall > 5.76) return clamp(round, wide > FLAT * 3 ? LEVEL : 0.224, 1);
     if (fall < -0.15) return clamp(round, 0, 1);
     if (further > 1) return Math.min(round, LEVEL / 4);
     const level = wide > FLAT * 3 ? levelOf(over, tall, high) : LEVEL;
@@ -1053,9 +1053,10 @@ export const mesher = () => {
   };
   /**
    * Where two things meet the eye may look past one through its hair and never leave it before the other, and long hair
-   * is thin where it ends: there the skin is drawn as well. It is what is around every corner, and under long hair.
+   * is thin where it ends: there the skin is drawn as well. It is what is around every corner, and under hair longer
+   * than `long`.
    */
-  function* aroundCorners({ knots, many, made, corners }) {
+  function* aroundCorners({ knots, many, made, corners }, long) {
     const near = new Uint8Array(many);
     for (let i = 0; i < many; i++) {
       const [turn, times] = [knots[i * ROW + BEND], knots[i * ROW + BEND + 1]];
@@ -1072,7 +1073,7 @@ export const mesher = () => {
       near.set(grown);
       yield;
     }
-    return all.filter((n) => three(n).some((i) => near[i] || knots[i * ROW + FUR] > 1.5));
+    return all.filter((n) => three(n).some((i) => near[i] || knots[i * ROW + FUR] > long));
   }
   /** The corners in the order they are drawn: back to front, once more the other way round, and what is under them. */
   const orderOf = ({ corners }, back, under) => {
@@ -1118,7 +1119,8 @@ export const mesher = () => {
     yield;
     const back = sorted(cloth);
     yield;
-    const under = yield* aroundCorners(cloth);
+    // In small pictures hair is a soft skin itself.
+    const under = yield* aroundCorners(cloth, care.loose < 1.5 ? 1.5 : Infinity);
     return { net, order: orderOf(cloth, back, under), many: cloth.corners.length, parts };
   };
 };

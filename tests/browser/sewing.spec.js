@@ -13,7 +13,8 @@ const addAt = (page, size, ...variants) =>
     },
     [size, variants],
   );
-const add = (page, ...variants) => addAt(page, 64, ...variants);
+// Big enough for more than the light net.
+const add = (page, ...variants) => addAt(page, 96, ...variants);
 const painted = (page) =>
   page.evaluate(
     () =>
@@ -23,6 +24,18 @@ const painted = (page) =>
         return data.filter((v, i) => i % 4 === 3 && v > 200).length / (data.length / 4) > 0.15;
       }).length,
   );
+/** How many nets there are once nobody is being sewn any more: a light one comes first, and a finer one after it. */
+const allSewn = async (page, quiet = 1000) => {
+  let last = -1;
+  const calm = async () => {
+    const now = await page.evaluate(() => nets);
+    const same = now === last;
+    last = now;
+    return same;
+  };
+  await expect.poll(calm, { intervals: [quiet], timeout: 20_000 }).toBe(true);
+  return last;
+};
 /** Counts the nets that are handed to the graphics chip, and the workers that were asked for. */
 const count = (page) =>
   page.addInitScript(() => {
@@ -51,17 +64,18 @@ test('those who look the same share what was sewn, and it is kept', async ({ pag
   await page.waitForFunction(() => customElements.get('agent-avatar'));
   await add(page, 'mochi');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(1);
-  const before = await page.evaluate(() => nets);
+  const before = await allSewn(page);
   expect(await page.evaluate(() => workers)).toBeGreaterThan(0);
   await add(page, 'mochi', 'mochi');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(3);
   await page.evaluate(() => document.body.replaceChildren());
   await add(page, 'mochi');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(1);
-  expect(await page.evaluate(() => nets)).toBe(before);
+  expect(await allSewn(page)).toBe(before);
   await add(page, 'rolo');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(2);
-  expect(await page.evaluate(() => nets)).toBe(before + 1);
+  // A light one and the right one.
+  expect(await allSewn(page)).toBe(before + 2);
 });
 
 const picture = (page) =>
@@ -84,7 +98,7 @@ test('somebody big is there from a light net, and drawn anew from a finer one', 
     const post = Worker.prototype.postMessage;
     window.held = [];
     Worker.prototype.postMessage = function (order) {
-      if (order[1].care.upTo > 0) held.push(() => post.call(this, order));
+      if (order[1].care.cell < 4) held.push(() => post.call(this, order));
       else post.call(this, order);
     };
   });
@@ -134,9 +148,11 @@ for (const [why, forbid] of [
     await add(page, 'mochi', 'rolo');
     await expect.poll(() => painted(page), { timeout: 20_000 }).toBe(2);
     // The finer nets, too.
-    const before = await page.evaluate(() => nets);
+    // A helper that says nothing is waited for three seconds.
+    const before = await allSewn(page, 4000);
     await addAt(page, 320, 'mochi');
     await expect.poll(() => page.evaluate(() => nets), { timeout: 20_000 }).toBe(before + 1);
+    expect(await allSewn(page)).toBe(before + 1);
     expect(errors).toEqual([]);
   });
 
