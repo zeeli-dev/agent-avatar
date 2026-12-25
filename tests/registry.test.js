@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { CHARACTERS, SETS, VARIANTS } from '../src/characters/index.js';
 import { COLORS } from '../src/core/colors.js';
 import { STATES } from '../src/core/parts.js';
-import { faceNumbers, mood } from '../src/plush/face.js';
+import { Faces, mood } from '../src/plush/face.js';
 import { MATERIALS, MOST_COLORS, MOST_PARTS, pack } from '../src/plush/shapes.js';
 
 const all = Object.values(CHARACTERS);
@@ -58,7 +58,10 @@ test('every state has its own face, and every number of it is there', () => {
   const faces = STATES.map((state) => JSON.stringify(mood(state)));
   assert.equal(new Set(faces).size, STATES.length);
   for (const c of all) {
-    const numbers = Object.values(faceNumbers(c.face, c.color, mood('attention'))).flat();
+    const face = new Faces();
+    face.wear(mood('attention'));
+    const numbers = Object.values(face.numbers({}, c.face, c.color)).flatMap((list) => [...list]);
+    assert.ok(numbers.length > 20, c.name);
     assert.ok(numbers.every(Number.isFinite), c.name);
   }
 });

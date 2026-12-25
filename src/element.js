@@ -4,7 +4,8 @@
 // - The figure is a picture on a canvas, drawn by one shared graphics context (plush/stage.js) and only
 //   when something about it moved. Off screen nothing is drawn. Every movement happens in the scene, never
 //   to the finished picture.
-// - Badges and sparkles are HTML layers animating only transform and opacity.
+// - Badges and sparkles are HTML layers animating only transform and opacity, and none of them off screen.
+// - Nothing here asks the page how wide or where anything is: observers say so.
 // - size <= 32 enables lite mode: a closer camera, a bigger face, and no breathing.
 
 import { CHARACTERS, VARIANTS } from './characters/index.js';
@@ -14,17 +15,6 @@ import { BADGES, SPARKS, STATES } from './core/parts.js';
 import { BASE } from './core/styles.js';
 
 const LITE_MAX = 32;
-
-// Registered colors let the palette cross-fade between states.
-if (typeof CSS !== 'undefined' && CSS.registerProperty) {
-  for (const name of ['--a', '--b', '--glow']) {
-    try {
-      CSS.registerProperty({ name, syntax: '<color>', inherits: true, initialValue: 'transparent' });
-    } catch {
-      // already registered (hot reload, second copy of the lib)
-    }
-  }
-}
 
 const sheet = typeof CSSStyleSheet === 'undefined' ? null : new CSSStyleSheet();
 sheet?.replaceSync(BASE);
@@ -44,11 +34,22 @@ const io =
     for (const e of entries) e.target.show(e.isIntersecting);
   });
 
+// Another one says who is about to scroll into view, so that nobody arrives as an empty place.
+const AHEAD = '300px';
+const near =
+  typeof IntersectionObserver !== 'undefined' &&
+  new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) if (e.isIntersecting) e.target.expect();
+    },
+    { rootMargin: AHEAD, scrollMargin: AHEAD },
+  );
+
 // How wide each avatar really is: `size` may be any CSS length, or left to the page.
 const ro =
   typeof ResizeObserver !== 'undefined' &&
   new ResizeObserver((entries) => {
-    for (const e of entries) e.target.measure();
+    for (const e of entries) e.target.measure(e.borderBoxSize?.[0]?.inlineSize ?? e.contentRect.width);
   });
 
 // ponytail: read at render time, a live OS toggle applies on next update.
@@ -71,6 +72,9 @@ export class AgentAvatar extends Base {
   #life;
   /** What has to be hovered or pressed: the avatar, or the ancestor that `area` names. */
   #area;
+  /** What its style says already: writing the same again makes the page work out its styles anew. */
+  #worn;
+  #size;
 
   constructor() {
     super();
@@ -78,18 +82,21 @@ export class AgentAvatar extends Base {
   }
 
   connectedCallback() {
+    this.#life?.arrive();
     this.#sync();
-    this.measure();
-    if (io) io.observe(this);
     if (ro) ro.observe(this);
-    this.#listen();
+    else this.measure();
+    if (io) io.observe(this);
+    if (near) near.observe(this);
   }
 
   disconnectedCallback() {
     if (io) io.unobserve(this);
+    if (near) near.unobserve(this);
     if (ro) ro.unobserve(this);
     this.#hear(false);
     this.show(false);
+    this.#life?.part();
   }
 
   #listen() {
@@ -161,9 +168,14 @@ export class AgentAvatar extends Base {
     this.#watch();
   }
 
-  /** Reads how wide it is on the page. */
-  measure() {
-    this.#life?.resize(this.offsetWidth);
+  /** Close to the screen, but not on it yet. */
+  expect() {
+    this.#life?.expect(!!reducedMotion?.matches);
+  }
+
+  /** How wide it is on the page. */
+  measure(width = this.offsetWidth) {
+    this.#life?.resize(Math.round(width));
   }
 
   #watch() {
@@ -171,7 +183,8 @@ export class AgentAvatar extends Base {
     life?.watch(!!life.visible && !life.calm && this.hasAttribute('watch'));
   }
 
-  attributeChangedCallback() {
+  attributeChangedCallback(_name, before, now) {
+    if (before === now) return;
     if (this.#root || this.isConnected) this.#sync();
   }
 
@@ -194,17 +207,22 @@ export class AgentAvatar extends Base {
     const color = COLORS[named] ? named : undefined;
     const met = !!life.character;
     if (life.dress(character, color) && met && !reducedMotion?.matches) life.act('pop');
-    for (const [i, hex] of COLORS[color ?? character.color].entries()) style.setProperty(`--c${i + 1}`, hex);
+    const own = color ?? character.color;
+    if (own === this.#worn) return;
+    this.#worn = own;
+    for (const [i, hex] of COLORS[own].entries()) style.setProperty(`--c${i + 1}`, hex);
   }
 
   /** How big: a number means pixels, anything else is CSS. */
   #fit() {
     const size = this.getAttribute('size');
+    if (size === this.#size) return;
+    this.#size = size;
     if (size) this.style.setProperty('--size', /^\d+(\.\d+)?$/.test(size) ? `${size}px` : size);
     else this.style.removeProperty('--size');
     const px = size && /^\d+(\.\d+)?(px)?$/.test(size) ? parseFloat(size) : Infinity;
     this.#root.toggleAttribute('data-lite', px <= LITE_MAX || !!reducedMotion?.matches);
-    if (this.isConnected) this.measure();
+    if (this.isConnected && !ro) this.measure();
   }
 
   #sync() {

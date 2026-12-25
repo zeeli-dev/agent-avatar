@@ -47,4 +47,23 @@ export const smallChip = (page) =>
       drawBuffers.call(this, buffers);
     };
   });
+/** Puts painter.js in the place of the graphics chip, and counts questions about the layout. */
+export const painted = async (page) => {
+  await page.route('**/src/plush/stage.js', (route) => route.fulfill({ path: 'tests/browser/painter.js' }));
+  await page.addInitScript(() => {
+    window.asked = 0;
+    const { getBoundingClientRect } = Element.prototype;
+    Element.prototype.getBoundingClientRect = function () {
+      asked++;
+      return getBoundingClientRect.call(this);
+    };
+    const { get } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      get() {
+        asked++;
+        return get.call(this);
+      },
+    });
+  });
+};
 export { expect };

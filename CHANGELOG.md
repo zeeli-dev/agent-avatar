@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+
+- An avatar that comes back to the page, for example when somebody goes back to a list, shows its last picture at once instead of an empty place. A new one borrows the picture of another one like it until it has its own.
+- Avatars that are about to scroll into view get their first picture before they do.
+
+### Changed
+
+- Movement always runs at real speed. Late frames used to be played late, so that everything on a slow device was in slow motion; now the same movement is at the same place at the same time at 60, 20 or 5 pictures a second. After a long gap an avatar is where it would have been, and nothing plays late.
+- The page goes first. While somebody scrolls, drags or taps something open, avatars hold still and go on softly afterwards; while somebody types they move at a low rate. In a part of the page that is closed or faded out they rest.
+- How much avatars take follows the time of the graphics chip and of the page's own thread, not only the time between frames. Under pressure there are fewer pictures of who only breathes, then simpler pictures, then fewer of everything, then small idle ones stand still. Phones start in the middle and earn more.
+- Pictures are drawn as often as something moves far enough to be seen, so small avatars take fewer.
+- Among eight or more, idle avatars under 64px stand still between two moments, and the moments take turns.
+- Working out a movement takes a tenth of the time it did, and makes hardly any garbage. Where an avatar is on the page is asked a few times a second at most, and never while it scrolls.
+- Badges fade from one state to the next instead of blending their colours, which only takes `opacity` and `transform`. Sparkles stop after ten rounds, and nothing repeats off screen.
+
+### Fixed
+
+- Somebody new is set down from a little height again, as it was meant to be when `variant` changes.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

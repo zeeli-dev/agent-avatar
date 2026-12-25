@@ -477,5 +477,6 @@ test('reaching its card with the keyboard says hello too', async ({ lib }) => {
   });
   await listen(lib);
   await lib.keyboard.press('Tab');
-  await expect.poll(() => acts(lib)).toMatch(HELLO);
+  // Where the processor draws, the first picture can take longer than a poll waits.
+  await expect.poll(() => acts(lib), { timeout: 20_000 }).toMatch(HELLO);
 });

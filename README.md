@@ -75,7 +75,7 @@ export function AgentRow({ agent }) {
 | `sleeping` | Eyes closed, sunk into itself, z z | Paused or switched off |
 | `error` | Red cross badge, worried, hangs its arms and sighs | Failed |
 
-Badge colours cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
+Badges cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
 
 ## Characters
 
@@ -176,12 +176,14 @@ Importing in Node or during SSR is safe. The element only renders in the browser
 
 - All avatars on a page share one WebGL2 context. Each shows its picture on a small canvas of its own.
 - A character's shape is worked out once and kept, so every other avatar of the same character reuses it.
-- A picture is drawn only when something moved, and only as often as that needs: a jump or a touch gets every frame, work 30 a second, breathing 15. In a small list idle and sleeping avatars stand still between two moments, and nothing is drawn.
+- A picture is drawn only when something moved far enough to be seen: a jump or a touch gets every frame, work up to 30 a second, breathing up to 15, and small avatars fewer than big ones. In a small list, and among eight or more, small idle avatars stand still between two moments, and the moments take turns.
+- Movement always runs at real speed. A slow machine gets fewer and simpler pictures, never slow motion.
+- The page goes first. While somebody scrolls, drags something or taps something open, avatars hold still, and they go on softly afterwards. While somebody types they move at a low rate. In a closed part of the page, off screen, in a hidden tab and on a page that is being left nothing is drawn.
+- How much they take follows what it really costs: the time of the graphics chip and of the page's own thread, and how the page's frames do. Under pressure breathing gets fewer pictures first, then pictures get simpler, then everybody gets fewer, then small idle ones stand still. Phones start in the middle and earn more.
+- Whoever is on screen gets a first picture first, one new character a frame. An avatar that comes back to the page shows its last picture at once.
 - Two of the same character that do the same share one picture.
 - Pictures under 48px have no single hairs, which nobody could see, and cost far less.
-- When many move at once they take turns, within a budget per frame that follows the speed of the machine. In a list of hundreds, faces may update a little later; the page keeps scrolling.
-- One shared `IntersectionObserver` stops avatars off screen, and nothing happens in a hidden tab.
-- Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`.
+- Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`, never off screen.
 - The first use of a drawing program holds up the whole page for a moment, whatever it draws, so before the first picture that happens one program a frame. A page that opens with an animation can get it over with first: `await getReady()` works without an avatar, and says whether there is a graphics chip.
 - Lite mode (32px or smaller) fills the box with the toy, enlarges the face, and keeps badges still and sparkles away.
 

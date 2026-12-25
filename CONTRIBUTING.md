@@ -38,7 +38,12 @@ src/
   index.d.ts          public types, including the React JSX element
   element.js          the custom element
   core/colors.js      the palette: twelve colours, each light, main and deep
-  core/life.js        moments, hellos, where it looks, and when a new picture is due
+  core/life.js        one avatar: its time, its face, where it looks, what it wants of its body
+  core/loop.js        the one loop of the page: who has their turn, who is drawn first
+  core/pace.js        how much this machine can give, measured, and what goes first when that is little
+  core/page.js        what the page is busy with: scrolling, dragging, a tap, typing, being left
+  core/moments.js     when somebody blinks or glances unasked, and who waits for whom in a crowd
+  core/album.js       last pictures of those who left, for when they come back
   core/acting.js      what the body does in every state and moment
   core/parts.js       badges and sparkles
   core/styles.js      shared CSS: badges, sparkles, lite mode
@@ -184,6 +189,13 @@ The rules, for new characters and for new acting:
 6. **One settle.** It swings back once and is still.
 7. **Calm is the default.** In a list of thirty nobody fidgets. Below 33px somebody idle only blinks.
 8. **It has a back.** It twirls, so put something there.
+
+### Time and pace
+
+- Time passes in ticks of a 60th of a second (`TICK` in `plush/motion.js`), all of them, however rarely somebody is drawn. Never cap a time step and never count pictures: `tests/time.test.js` plays every state and moment at 60, 20 and 5 pictures a second and wants the same result.
+- What a tick needs is written into lists that are there already. A new list in every tick is garbage hundreds of times a second.
+- Nothing asks the page for its layout, except `Life.locate`, a few times a second and never while the page scrolls.
+- `tests/browser/painter.js` stands in for the graphics chip and is as slow as a test says. Use it for everything that is about when something is drawn, not what it looks like.
 
 ### Looking at it
 
