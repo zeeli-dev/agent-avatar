@@ -1,38 +1,30 @@
-// What makes an avatar feel alive. At its own random moments it blinks, looks around and, now and
-// then, does its little trick. The eyes go first, the head follows them and the body follows the head.
-// One loop serves every avatar on the page and stops when nothing moves, so a list of hundreds costs
-// next to nothing.
+// What makes an avatar feel alive: one `Life` for each. The eyes go first, the head follows them and the body
+// follows the head. loop.js says when it is somebody's turn, moments.js what happens unasked, acting.js what a
+// state or a moment looks like, and plush/motion.js what a body makes of it.
 //
-// What a state or a moment looks like is in acting.js, what a body makes of it in plush/motion.js.
-import { faceNumbers, mood } from '../plush/face.js';
-import { Body, rest } from '../plush/motion.js';
-import { able, busy, draw, known, quick, ROOM, ready, whenBack, whenGone } from '../plush/stage.js';
+// Time is real: a life catches up with all of it, in even ticks, however late its next picture is. What nobody
+// saw for longer than that is over.
+import { Faces, mood } from '../plush/face.js';
+import { Body, rest, TICK, wipe } from '../plush/motion.js';
+import { able, quick } from '../plush/stage.js';
 import { act, ease, MOMENTS } from './acting.js';
+import * as album from './album.js';
+import * as loop from './loop.js';
+import { forget, pick, plan, planned } from './moments.js';
+import { shifts } from './page.js';
 
-const rand = (min, max) => min + Math.random() * (max - min);
-const pick = (list) => list[Math.floor(Math.random() * list.length)];
-
-// How long to wait between two moments, and what may happen. Sleepers stay asleep.
-const HABITS = {
-  idle: { wait: [1300, 4200], acts: ['blink', 'blink', 'blink', 'blinks', 'look', 'look', 'look', 'trick'] },
-  working: { wait: [500, 1500], acts: ['read', 'read', 'read', 'blink'] },
-  attention: { wait: [1200, 2600], acts: ['blink', 'blinks', 'look'] },
-  error: { wait: [1500, 3600], acts: ['blink', 'look'] },
-};
 const UNASKED = ['blink', 'blinks', 'trick'];
 const HELLOS = ['laugh', 'wink', 'wow', 'wave', 'laugh', 'twirl'];
-const GLANCES = [
-  [-0.8, 0],
-  [0.8, 0],
-  [-0.6, -0.6],
-  [0.6, -0.6],
-  [0, -0.8],
-];
 
-// Pictures a second. Breathing and slowly turning needs few; whatever is quick gets every frame there is.
+// Pictures a second, at most. Breathing and slowly turning needs few; whatever is quick gets every frame there is.
 const QUICK = 60;
 const EASY = 30; // a blink, a look around
 const RATE = { idle: 15, working: 30, attention: 30, done: 30, sleeping: 12, error: 15 };
+// And at least, for whatever begins between two pictures.
+const LEAST = { working: 12, attention: 12 };
+const FEW = 5;
+const STEP = 0.25; // pixels something may move from one picture to the next before anybody sees a step
+const TYPED = 10; // pictures a second while somebody types
 const ALONE = 900; // so long after its last own movement somebody is just like its twins again
 // What these play has no beginning, so everybody plays it at the same time.
 const ENDLESS = ['idle', 'working', 'sleeping'];
@@ -46,187 +38,84 @@ const GAZE = 2.6; // how far the pupils travel, in units
 const LITE = 32;
 const LIST = 64; // smaller than this somebody is one of many
 const BED = 128; // smaller than this nobody sees a sleeper breathe
-const PAUSE = 60; // the most milliseconds between two pictures without a graphics chip
-const EACH = 1e5; // handing a picture over costs as much as this many pixels, however small it is
+const CROWD = 8; // so many on a page, and the small ones keep still between their moments
+const LONG = 1; // seconds that are played in full. After more than that only the last bit is.
+const TAIL = 0.5;
+const STALE = 0.8; // a moment that could not begin for so long does not happen
+const PLACED = 300; // milliseconds a place on the page is taken for granted
 
-const awake = new Map(); // life -> time of its next moment
-const moving = new Set();
-const unseen = new Set(); // lives whose picture is out of date
-let running = false;
-let nap = 0; // the timer that starts the loop again while everybody only breathes
-let last = 0;
-// Without a graphics chip the processor draws, and the page needs it too: until then it is the page's turn.
-let free = 0;
-let budget = 2.5e6; // how many pixels one frame may draw; the rest waits for the next. Follows the machine.
-let timer = 0;
-let due = Infinity;
-
-const run = () => {
-  clearTimeout(nap);
-  if (running) return;
-  const wait = free - performance.now();
-  if (wait > 0) {
-    nap = setTimeout(run, wait);
-    return;
-  }
-  running = true;
-  last = 0;
-  requestAnimationFrame(frame);
-};
-/** Moves everybody whose turn it is, and says when the next one is. */
-const moveAll = (now) => {
-  let next = Infinity;
-  const leaders = new Map();
-  for (const life of moving) {
-    const twin = life.key(now);
-    if (twin && leaders.has(twin)) {
-      life.follow(leaders.get(twin), now);
-      continue;
-    }
-    const at = life.moved + 1000 / life.rate - 5;
-    if (now < at && !life.hurries) {
-      next = Math.min(next, at);
-      continue;
-    }
-    if (life.advance(Math.min(0.3, (now - life.moved) / 1000), now) || life.plays) {
-      unseen.add(life);
-      next = Math.min(next, now + 1000 / life.rate - 5);
-    } else moving.delete(life);
-    if (twin) leaders.set(twin, life);
-  }
-  return next;
-};
-const drawUnseen = () => {
-  let left = quick() ? budget : 1;
-  const jobs = [];
-  let isNew = false;
-  for (const life of unseen) {
-    if (left <= 0) break;
-    // Meeting somebody takes the graphics chip a moment: one a frame.
-    if (life.width && !known(life.character)) {
-      if (isNew) continue;
-      isNew = true;
-    }
-    unseen.delete(life);
-    if (!life.width) continue;
-    const job = life.picture();
-    left -= (job.size * ROOM) ** 2 + EACH;
-    jobs.push(job);
-  }
-  draw(jobs);
-};
-function frame(now) {
-  const took = last ? now - last : 0;
-  if (took && unseen.size) budget = Math.max(3e5, Math.min(6e6, budget * (took > 22 ? 0.85 : 1.08)));
-  last = now;
-  const next = moveAll(now);
-  if (ready()) drawUnseen();
-  const done = performance.now();
-  if (!quick()) free = done + Math.min(PAUSE, done - now);
-  running = done >= free && (unseen.size > 0 || busy() || next - now < 30);
-  if (running) requestAnimationFrame(frame);
-  else if (unseen.size || busy()) run();
-  else if (next < Infinity) nap = setTimeout(run, next - now - 8);
-}
-whenBack(() => {
-  for (const life of seen) life.again();
-});
-const seen = new Set();
-whenGone(() => {
-  moving.clear();
-  unseen.clear();
-  for (const life of seen) life.plain();
-});
-
-// The timer sleeps until the earliest moment on the page.
-const wakeAt = (at) => {
-  if (at >= due) return;
-  clearTimeout(timer);
-  due = at;
-  timer = setTimeout(tick, Math.max(60, at - performance.now()));
-};
-function tick() {
-  const now = performance.now();
-  due = Infinity;
-  for (const [life, at] of awake) {
-    if (at > now) {
-      wakeAt(at);
-      continue;
-    }
-    if (!document.hidden) moment(life);
-    life.plan();
-  }
-}
+const STILL = { idle: 0, working: 0.9, attention: 0.8, done: 3, sleeping: 1, error: 1 };
 
 // Never the same hello twice in a row, by any avatar: a row of them reads as a crowd, not a chorus.
 let greeted = '';
 
-// One of the small things somebody does unasked.
-const moment = (life) => {
-  const name = pick(HABITS[life.state].acts);
-  if (MOMENTS[name]) return life.act(name);
-  // Somebody is already being looked at.
-  if (life.near || life.watching) return;
-  if (name === 'read') return life.look(rand(-0.8, 0.8), rand(0.15, 0.7), 0.3);
-  life.look(...pick(GLANCES), 0.45);
-  setTimeout(() => !life.near && life.lookAhead(), rand(700, 1500));
-};
-
-// The face somebody should wear now. Two blinks are one long one with the eyes open in the middle.
-const expression = (life, now) => {
-  const want = mood(life.state, life.doing);
-  const since = now - life.since;
-  if (life.doing === 'blinks' && since > 130 && since < 250) want.left = want.right = 1;
-  return want;
-};
-
-const STILL = { idle: 0, working: 0.9, attention: 0.8, done: 3, sleeping: 1, error: 1 };
-const LIDS = ['left', 'right'];
-/** Takes the face and the eyes a step closer to where they should be. Returns whether they still move. */
-const meltFace = (life, want, step) => {
-  let moved = false;
-  const melt = (from, to, rate, enough) => {
-    if (Math.abs(to - from) < enough) return to;
-    moved = true;
-    return from + (to - from) * (1 - Math.exp(-rate * step));
-  };
-  for (const name of Object.keys(want)) {
-    life.face[name] = melt(life.face[name], want[name], LIDS.includes(name) ? 38 : 17, 0.01);
-  }
-  life.gaze = life.gaze.map((v, i) => melt(v, life.gazeTo[i], 20, 0.02));
-  return moved;
-};
-
 /** Everybody has its own rhythm, and keeps it: a page full of the same bot moves as one and is drawn as one. */
 const phaseOf = (name) => [...name].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 900, 7) / 100;
+const clock = () => (performance.now() / 1000) % 1e4;
+const toggle = (root, name, on) => {
+  if (root.hasAttribute?.(name) !== on) root.toggleAttribute(name, on);
+};
 
 export class Life {
+  /** @type {Body | undefined} */
+  #body;
+  /** Its face, once it had a turn. @type {Faces | undefined} */
+  face;
   /** The avatar's picture, who it shows, and how big it is on the page. */
   constructor(root, canvas) {
     this.root = root;
     this.canvas = canvas;
     this.state = 'idle';
+    this.width = 0;
     this.moved = 0;
     this.quickened = 0;
     this.began = 0;
+    this.played = 0;
+    this.since = 0;
+    this.left = 0; // time that is not a whole tick yet
+    this.wait = 0; // when it may go on after a pause
+    this.goes = false; // whether something about it moves
+    this.melts = false;
+    this.hurries = false;
+    this.drawn = false; // whether there is a picture of it
+    this.still = false;
+    this.shut = false; // in a closed part of the page
     this.gaze = [0, 0];
     this.gazeTo = [0, 0];
     this.head = 1;
+    this.eyes = [0, 0];
+    this.aim = rest();
     this.twins = []; // canvases that show the same as this one
+    this.followers = []; // lives that do the same, in this turn
+    this.me = {}; // who plays, for acting.js
+  }
+
+  /** Its body, sewn when it has its first turn: a page that shows forty new ones at once must not wait for them. */
+  get body() {
+    if (!this.#body) {
+      this.#body = new Body(this.character);
+      this.#fit();
+    }
+    return this.#body;
   }
 
   get small() {
     return this.width <= LITE;
   }
+  /** Whether it is one of many small ones, who take turns. */
+  get crowded() {
+    return this.width < LIST && this.state === 'idle' && loop.seen.size >= CROWD;
+  }
   /** Whether its state never stands still. Small ones only move when it means something. */
   get plays() {
-    if (this.calm || !quick() || !this.body) return false;
+    if (this.calm || !quick() || !this.character) return false;
     if (this.watching) return true;
     return !this.quiet || this.state === 'working' || this.state === 'attention';
   }
-  /** Whether it is too small for anybody to see it breathe. */
+  /** Whether it is too small for anybody to see it breathe, or there is no time for that. */
   get quiet() {
-    return this.width <= LITE || (this.state === 'sleeping' && this.width < BED);
+    if (this.width <= LITE || (this.state === 'sleeping' && this.width < BED)) return true;
+    return this.state === 'idle' && (this.crowded || this.width < loop.paceNow().plan.still);
   }
 
   /** Whether it is touched, jumps or plays something with its whole body: worth every frame. */
@@ -235,24 +124,47 @@ export class Life {
   }
   /** Whether it does something of its own, so that no twin looks like it. */
   get lively() {
-    return this.quick || !!this.doing || !!this.melts || this.watching;
+    return this.quick || !!this.doing || this.melts || this.watching;
   }
+  /** Pictures a second, at most. */
   get rate() {
-    if (this.quick) return QUICK;
+    // Nobody follows every frame of a small one in a list, unless it is the one they touch.
+    if (this.quick) return this.width < LIST && !this.finger && !this.near ? EASY : QUICK;
     const rate = this.lively || this.width > BED * 1.5 ? EASY : RATE[this.state];
     return this.width < LIST && !this.watching ? rate / 1.5 : rate;
   }
+  /** When its next picture is due: as often as it moves far enough to be seen, and as the machine can. */
+  next({ plan }, slow) {
+    if (this.wait) return this.wait;
+    if (this.hurries || !this.drawn) return 0;
+    const allowed = this.#needed * (this.#breathes ? plan.breath : plan.rate);
+    return this.moved + 1000 / (slow ? Math.min(allowed, TYPED) : allowed) - 5;
+  }
+  /** Pictures a second that show every step it makes, and no more than that. */
+  get #needed() {
+    const { rate, body } = this;
+    const acts = this.finger || this.doing || this.melts || body.airborne;
+    const least = acts ? rate / 2 : (LEAST[this.state] ?? FEW);
+    return Math.min(rate, Math.max(least, (body.flow * this.width) / 120 / STEP));
+  }
+  /** Whether it does nothing but breathe. */
+  get #breathes() {
+    return !this.lively && (this.state === 'idle' || this.state === 'sleeping');
+  }
   /** The same name for everybody who looks just the same right now, or nothing for somebody who does not. */
   key(now) {
-    if (this.lively || !this.plays || !ENDLESS.includes(this.state)) this.quickened = now;
-    if (now - this.quickened < ALONE || !this.face || this.still) return '';
-    return [this.character.name, this.color, this.state, this.width].join();
+    if (!this.face || this.still) return '';
+    if (!ENDLESS.includes(this.state) || !this.plays || this.lively) this.quickened = now;
+    if (now - this.quickened < ALONE) return '';
+    return `${this.character.name} ${this.color} ${this.state} ${this.width}`;
   }
   /** Shows what a twin shows, so that one picture is drawn for both. */
   follow(twin, now) {
     this.moved = now;
     this.began = twin.began;
+    this.left = twin.left;
     this.twin = twin;
+    this.#show();
     twin.twins.push(this.canvas);
   }
 
@@ -261,9 +173,9 @@ export class Life {
     const other = character !== this.character;
     if (!other && color === this.color) return false;
     if (other) {
-      this.body = new Body(character);
+      this.#body = undefined;
+      this.still ||= !!this.face;
       this.phase = phaseOf(character.name);
-      this.#fit();
     }
     this.character = character;
     this.color = color;
@@ -276,9 +188,12 @@ export class Life {
     if (state === this.state && this.face) return;
     this.state = state;
     this.root.dataset.s = state;
-    this.began = ENDLESS.includes(state) ? (performance.now() / 1000) % 1e4 : 0;
+    // What has a beginning begins now. Somebody who is on its way has a bit of time to catch up with.
+    const now = performance.now();
+    if (!loop.moves(this)) this.moved = now;
+    this.began = (ENDLESS.includes(state) ? clock() : 0) - (now - this.moved) / 1000 - this.left;
     this.lookAhead();
-    if (awake.has(this)) this.plan();
+    if (planned(this)) plan(this);
     this.again();
   }
 
@@ -286,51 +201,100 @@ export class Life {
   show(visible, calm) {
     this.visible = visible;
     this.calm = calm;
-    this.root.toggleAttribute('data-off', !visible);
+    toggle(this.root, 'data-off', !visible);
     this.plain();
     if (visible) {
-      seen.add(this);
-      if (!calm && !awake.has(this)) this.plan();
+      loop.enter(this);
+      if (!calm && !planned(this)) plan(this);
       this.again();
     } else {
-      for (const list of [seen, awake, moving, unseen]) list.delete(this);
+      // Nobody saw how it began, so nobody will see it late.
+      if (!this.still && !this.face) this.moved = performance.now();
+      loop.leave(this);
+      forget(this);
       this.still = true;
+      this.finger = this.near = false;
     }
-    if (calm) awake.delete(this);
+    if (calm) forget(this);
+  }
+  /** Close to the screen: gets a picture before it is needed. */
+  expect(calm) {
+    if (this.visible || !this.character || !able()) return;
+    this.calm = calm;
+    loop.near(this);
+  }
+  /** Stops what repeats in its badge, or lets it go on. */
+  rest(on) {
+    toggle(this.root, 'data-rest', on);
   }
   /** Without graphics there is still somebody: a plain round friend in the right colour. */
   plain() {
     const plain = !able();
     // An empty canvas: the friend is painted behind it.
     if (plain) this.canvas.width = this.canvas.height = 1;
-    this.root.toggleAttribute('data-plain', plain);
+    toggle(this.root, 'data-plain', plain);
   }
   #fit() {
-    if (this.body) this.body.roof = this.small ? -5 : -12;
+    if (!this.#body) return;
+    this.#body.roof = this.small ? -5 : -12;
+    this.#body.rough = Math.max(1, 96 / (this.width || 96));
   }
   resize(width) {
     if (width === this.width) return;
     this.width = width;
     this.#fit();
+    if (width && !this.drawn) this.#recall();
     this.again();
   }
 
-  /** Something changed: move there, and draw. */
-  again() {
-    if (!this.visible || !able()) return;
-    this.hurries = true;
-    unseen.add(this);
-    if (!moving.has(this)) this.moved = performance.now() - 16;
-    moving.add(this);
-    run();
+  /** The page takes it off: its last picture is kept for whoever comes back. */
+  part() {
+    loop.part(this);
+    album.shown.delete(this);
+    if (!this.drawn || !this.canvas.remove || !able()) return;
+    album.keep(this);
+    this.drawn = false;
+  }
+  /** Back on the page, perhaps without its canvas: somebody else may show that by now. */
+  arrive() {
+    const { canvas, root } = this;
+    if (canvas.parentNode === root || !root.prepend) return;
+    this.drawn = album.release(canvas);
+    if (!this.drawn) {
+      this.canvas = canvas.cloneNode();
+      this.width = 0; // measured anew, and then somebody else's picture will do
+    }
+    root.prepend(this.canvas);
+    if (this.drawn) this.#show();
+    else toggle(root, 'data-drawn', false);
+  }
+  /** A picture from before, or one of somebody just like it, until there is one of its own. */
+  #recall() {
+    const picture = album.take(this);
+    if (picture) {
+      this.canvas.replaceWith(picture);
+      this.canvas = picture;
+    }
+    if (picture || album.copy(this)) this.#show();
+  }
+  #show() {
+    this.drawn = true;
+    album.shown.add(this);
+    toggle(this.root, 'data-drawn', true);
   }
 
-  /** When the next small thing happens. Small ones keep still for longer: a list must not fidget. */
-  plan() {
-    const habit = HABITS[this.state];
-    const at = habit ? performance.now() + rand(...habit.wait) * (this.small ? 3 : 1) : Infinity;
-    awake.set(this, at);
-    wakeAt(at);
+  /** Something changed: move there, and draw at once. */
+  again() {
+    this.#stir();
+    this.hurries = true;
+  }
+  /** Something about it wants to move. What it did not do while it stood still took no time to watch. */
+  #stir() {
+    if (!this.visible || !able()) return;
+    if (!loop.stir(this)) return;
+    const now = performance.now();
+    if (this.face) this.skip((now - this.moved) / 1000);
+    this.moved = now - 1000 * TICK;
   }
 
   /** A moment: the body plays it, the face follows. What it does unasked makes way. */
@@ -342,11 +306,24 @@ export class Life {
     this.played = 0;
     this.root.dataset.act = name;
     this.again();
+    this.#endIn(MOMENTS[name].long);
+  }
+  #endIn(seconds) {
     this.over = setTimeout(() => {
-      this.doing = undefined;
-      delete this.root.dataset.act;
-      this.again();
-    }, MOMENTS[name].long * 1000);
+      // It has its turn in a moment, and takes its time then.
+      const late = (performance.now() - this.since) / 1000;
+      if (quick() && this.visible && !this.played && late < MOMENTS[this.doing].long + STALE) this.#endIn(0.2);
+      else if (quick() && loop.moves(this) && this.played < MOMENTS[this.doing].long && late < 5) this.#endIn(0.2);
+      else {
+        this.#end();
+        this.again();
+      }
+    }, seconds * 1000);
+  }
+  #end() {
+    clearTimeout(this.over);
+    this.doing = undefined;
+    delete this.root.dataset.act;
   }
   hello() {
     if (this.doing && !UNASKED.includes(this.doing)) return;
@@ -356,33 +333,60 @@ export class Life {
 
   /** Looks from -1 to 1 each way; the eyes go first and the head follows as far as `head` says. */
   look(x, y, head = 1) {
-    this.gazeTo = [x * GAZE, y * GAZE];
+    this.pointer = undefined;
+    this.#turn(x, y, head);
+    this.#stir();
+  }
+  #turn(x, y, head) {
+    this.gazeTo[0] = x * GAZE;
+    this.gazeTo[1] = y * GAZE;
     this.head = head;
-    this.again();
   }
   lookAhead() {
     this.look(0, 0);
   }
   /** Looks at a point on the page. The further away it is, the more the eyes do and the less the head. */
   lookAt(px, py) {
-    const box = this.root.getBoundingClientRect();
-    if (!box.width) return;
-    const x = px - (box.left + box.width / 2);
-    const y = py - (box.top + box.height / 2);
-    const far = Math.hypot(x, y) || 1;
-    const reach = Math.min(1, far / (box.width * 0.6));
-    const head = far > box.width * 2 ? Math.max(0.45, 1 - far / 1600) : 1;
-    this.look((x / far) * reach, (y / far) * reach, head);
+    this.pointer = { x: px, y: py };
+    this.#stir();
   }
   /** A finger on it, at a point on the page, or off it again. */
   touch(down, px = 0, py = 0) {
+    const pressed = down !== !!this.finger;
     this.finger = down;
-    const box = this.root.getBoundingClientRect();
+    this.press = { down, x: px, y: py };
+    if (pressed) this.again();
+    else this.#stir();
+  }
+  /** Where it is on the page. Asked for once in a while, never while the page scrolls. */
+  #place(now) {
+    const { box } = this;
+    if (box && box.shifts === shifts && now - box.read < PLACED && now >= box.read) return box;
+    const { left, top, width, height } = this.root.getBoundingClientRect();
+    this.box = { x: left + width / 2, y: top + height / 2, width, shifts, read: now };
+    return this.box;
+  }
+  /** Finds what it looks at and where it is touched: everything it has to read from the page. */
+  locate(now) {
+    const { pointer, press } = this;
+    if (pointer) this.#face(pointer, this.#place(now));
+    if (press) this.#feel(press, press.down ? this.#place(now) : { x: 0, y: 0, width: 1 });
+    this.pointer = this.press = undefined;
+  }
+  /** Turns to a place on the page. */
+  #face(pointer, box) {
+    if (!box.width) return;
+    const x = pointer.x - box.x;
+    const y = pointer.y - box.y;
+    const far = Math.hypot(x, y) || 1;
+    const reach = Math.min(1, far / (box.width * 0.6));
+    const head = far > box.width * 2 ? Math.max(0.45, 1 - far / 1600) : 1;
+    this.#turn((x / far) * reach, (y / far) * reach, head);
+  }
+  /** Gives way to a finger, or comes back from it. */
+  #feel(press, box) {
     const unit = 120 / (box.width || 1) / this.zoom;
-    const x = (px - box.left - box.width / 2) * unit;
-    const y = (py - box.top - box.height / 2) * unit;
-    this.body.touch(x, y - 1, Body.away(this.width), down);
-    this.again();
+    this.body.touch((press.x - box.x) * unit, (press.y - box.y) * unit - 1, Body.away(this.width), press.down);
   }
 
   get zoom() {
@@ -392,26 +396,24 @@ export class Life {
   }
 
   /** What is wanted of the body now: the state, a moment on top, and where it looks. */
-  #aim(step, state = this.state) {
-    const aim = rest();
-    const { body, character, quiet, phase } = this;
-    const me = { motion: character.motion, resting: character.resting, small: quiet, body, phase, step };
-    me.waves = body.limbs.some((limb) => limb.kind === 'arm');
+  #want(step, state = this.state) {
+    const { body, character, me } = this;
+    const aim = wipe(this.aim);
+    me.motion = character.motion;
+    me.resting = character.resting;
+    me.small = this.quiet;
+    me.body = body;
+    me.phase = this.phase;
+    me.step = step;
+    me.waves = body.waves;
     me.now = this.began;
     act(state, aim, this.began, me);
     if (this.doing && MOMENTS[this.doing].play) {
       me.now = this.played;
       MOMENTS[this.doing].play(aim, this.played, me);
     }
-    const sleeps = state === 'sleeping';
-    const [x, y] = this.gaze.map((v) => (v / GAZE) * this.head * (sleeps ? 0 : 1));
-    aim.head[1] += x * HEAD[0];
-    aim.head[0] += y * HEAD[1];
-    // The body goes where the head already is.
-    const [nod, yaw] = body.head.map((s) => s.at);
-    aim.body[1] += REST * (1 - Math.min(1, Math.abs(x))) + (sleeps ? 0 : (yaw / HEAD[0]) * CHEST[0] * Math.abs(x));
-    aim.body[0] += (nod / HEAD[1]) * CHEST[1] * Math.abs(y);
-    if (this.near && !sleeps) for (const side of aim.ear) side[0] += 0.22;
+    if (state === 'sleeping') aim.body[1] += REST;
+    else this.#watch(aim);
     // There is no room to come closer in a small picture.
     if (this.small) aim.z = Math.min(0, aim.z);
     body.give(aim);
@@ -421,57 +423,147 @@ export class Life {
     return aim;
   }
 
-  /** Lets time pass. Returns whether something still moves. */
+  /** Turns the head to where the eyes look, and the body to where the head already is. */
+  #watch(aim) {
+    const x = (this.gaze[0] / GAZE) * this.head;
+    const y = (this.gaze[1] / GAZE) * this.head;
+    const [nod, yaw] = this.body.head;
+    aim.head[1] += x * HEAD[0];
+    aim.head[0] += y * HEAD[1];
+    aim.body[1] += REST * (1 - Math.min(1, Math.abs(x))) + (yaw.at / HEAD[0]) * CHEST[0] * Math.abs(x);
+    aim.body[0] += (nod.at / HEAD[1]) * CHEST[1] * Math.abs(y);
+    if (this.near) for (const side of aim.ear) side[0] += 0.22;
+  }
+
+  /** The face it should wear now. Two blinks are one long one with the eyes open in the middle. */
+  #expression(played) {
+    const between = this.doing === 'blinks' && played > 0.13 && played < 0.25;
+    return mood(this.state, between ? undefined : this.doing);
+  }
+  /** Takes the face and the eyes a tick closer to where they should be. */
+  #melt() {
+    const { face, gaze, gazeTo } = this;
+    this.melts = face.near(this.#expression(this.played));
+    for (let i = 0; i < 2; i++) {
+      if (Math.abs(gazeTo[i] - gaze[i]) < 0.02) gaze[i] = gazeTo[i];
+      else {
+        this.melts = true;
+        gaze[i] += (gazeTo[i] - gaze[i]) * EYES;
+      }
+    }
+  }
+  #tick() {
+    this.began += TICK;
+    if (this.doing) {
+      this.played += TICK;
+      if (this.played >= MOMENTS[this.doing].long) this.#end();
+    }
+    this.#melt();
+    this.goes = this.body.move(TICK, this.#want(TICK));
+  }
+
+  /** Time that nobody sees. Whatever would have happened in it is over. */
+  skip(seconds) {
+    this.began += seconds;
+    if (this.doing && this.played) {
+      this.played += seconds;
+      if (this.played >= MOMENTS[this.doing].long) this.#end();
+    }
+  }
+  /** Goes on after a pause: from where it stands to what is on now, softly and not all at once. */
+  resume(now, within) {
+    const gone = (now - this.moved) / 1000;
+    if (!this.face || gone < within / 1000) return;
+    this.skip(gone);
+    this.body.relax();
+    this.moved = now;
+    this.left = 0;
+    if (!this.finger && !this.near) this.wait = now + Math.random() * within;
+  }
+
+  /** Lets `step` seconds pass, all of them. Returns whether something still moves. */
   advance(step, now) {
+    this.locate(now);
     if (this.twin) {
       this.body.become(this.twin.body);
       this.twin = undefined;
     }
     this.moved = now;
+    this.wait = 0;
     this.hurries = false;
-    const want = expression(this, now);
-    this.began += step;
+    if (this.calm || !quick()) return this.#pose(step, now);
+    if (this.doing && !this.played && now - this.since > STALE * 1000) this.#end();
+    this.#passes(step);
+    const ticks = Math.floor(this.left / TICK + 1e-6);
+    this.left -= ticks * TICK;
+    for (let i = 0; i < ticks; i++) this.#tick();
+    return this.goes || this.melts || !!this.doing;
+  }
+  /** Takes in how much time went by. Somebody new begins now, however long it took to get here. */
+  #passes(step) {
+    if (this.face && !this.still && step <= LONG) {
+      this.left += step;
+      return;
+    }
+    const late = !!this.face && !this.still;
+    if (this.still || late) this.skip(late ? step - TAIL : step);
+    this.still = false;
+    this.#settle();
+    if (late) this.left = TAIL;
+  }
+  /** Is there at once. */
+  #settle() {
+    this.face ??= new Faces();
+    this.face.wear(this.#expression(this.played));
+    this.gaze[0] = this.gazeTo[0];
+    this.gaze[1] = this.gazeTo[1];
+    this.left = 0;
+    this.body.settle(this.#want(0));
+    // The body turns after the head, which had not turned yet.
+    this.body.settle(this.#want(0));
+  }
+  /**
+   * A pose from the middle of what the state plays, for a machine that is too slow to move. For people who want no
+   * motion the body stays as it is, and only the face changes.
+   */
+  #pose(step, now) {
     this.played += step;
-    if (this.calm || !quick()) {
-      this.face = want;
-      this.gaze = [0, 0];
-      // A pose from the middle of what the state plays, for a machine that is too slow to move. For people who
-      // want no motion the body stays as it is, and only the face changes.
-      const began = this.began;
-      this.began = this.calm ? 0 : STILL[this.state];
-      this.body.settle(this.#aim(0, this.calm ? 'idle' : this.state));
-      this.began = began;
-      return false;
-    }
-    if (!this.face || this.still) {
-      this.still = false;
-      this.face = want;
-      this.gaze = [...this.gazeTo];
-      this.body.settle(this.#aim(0));
-    }
-    this.melts = meltFace(this, want, step);
-    return this.body.move(step, this.#aim(step)) || this.melts || !!this.doing;
+    this.face ??= new Faces();
+    this.face.wear(this.#expression((now - this.since) / 1000));
+    this.gaze[0] = this.gaze[1] = 0;
+    const began = this.began + step;
+    this.began = this.calm ? 0 : STILL[this.state];
+    this.body.settle(this.#want(0, this.calm ? 'idle' : this.state));
+    this.began = began;
+    this.melts = false;
+    return false;
   }
 
-  /** Everything its picture is drawn from. */
-  picture() {
-    const { canvas, character, color, zoom, face, gaze, small, body } = this;
-    const away = Body.away(this.width);
+  /** How many device pixels to one of the page. */
+  get dots() {
+    return quick() ? Math.min(2, globalThis.devicePixelRatio || 1) : 1;
+  }
+  /** Everything its picture is drawn from, at this level (see pace.js), for somebody who moves or stands still. */
+  picture(level = 0, goes = true) {
+    const { canvas, character, color, face, gaze, eyes, small, body, dots } = this;
+    const pose = body.pose(Body.away(this.width));
     // The body is turned a little and the eyes look at you, so they go the other way.
-    const [x, y] = gaze;
-    const back = -(body.body[1].at + body.head[1].at - (x / GAZE) * 0.6) * 2.4;
-    const numbers = faceNumbers(character.face, color ?? character.color, face, [x + back, y], small ? 1.25 : 1);
-    this.root.toggleAttribute('data-drawn', true);
+    eyes[0] = gaze[0] - (body.body[1].at + body.head[1].at - (gaze[0] / GAZE) * 0.6) * 2.4;
+    eyes[1] = gaze[1];
+    face.numbers(pose, character.face, color ?? character.color, eyes, small ? 1.25 : 1);
+    pose.zoom = this.zoom;
+    this.#show();
     const twins = this.twins;
     this.twins = [];
-    const dots = quick() ? Math.min(2, globalThis.devicePixelRatio || 1) : 1;
+    const works = this.quick || this.state === 'working' || this.state === 'attention';
     return {
       canvases: [canvas, ...twins],
       character,
       color,
       size: this.width * dots,
-      brisk: dots > 1.4 && this.plays && (this.quick || this.state === 'working' || this.state === 'attention'),
-      pose: { ...body.pose(away), ...numbers, zoom },
+      level,
+      brisk: dots > 1.4 && goes && this.plays && works,
+      pose,
     };
   }
 
@@ -489,14 +581,9 @@ export class Life {
     this.again();
   }
 }
+const EYES = 1 - Math.exp(-20 * TICK);
 
 const watchers = new Set();
-let pointer = null;
-const follow = () => {
-  for (const life of watchers) life.lookAt(pointer.x, pointer.y);
-  pointer = null;
-};
-const onMove = (e) => {
-  if (!pointer) requestAnimationFrame(follow);
-  pointer = { x: e.clientX, y: e.clientY };
+const onMove = ({ clientX, clientY }) => {
+  for (const life of watchers) life.lookAt(clientX, clientY);
 };

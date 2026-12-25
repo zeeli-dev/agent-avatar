@@ -1,0 +1,5 @@
+{
+  "dynamicallyLoaded": ["tests/browser/painter.js"],
+  "typeAware": { "enabled": true, "projects": ["jsconfig.json"], "require": "best-effort" },
+  "audit": { "typeAware": true }
+}

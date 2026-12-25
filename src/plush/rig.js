@@ -23,9 +23,6 @@ const eggOf = ({ type, size, extra }) => {
   if (type === TYPES.heart) return [size[0], size[0], size[1]];
   return size;
 };
-/** The same for a box that holds it. Eggs and stars never fill their corners. */
-const sizeOf = (p) =>
-  p.type === TYPES.box || p.type === TYPES.drum ? [...eggOf(p)].map((v) => v * 1.1) : [Math.max(...eggOf(p)), 0, 0];
 const deep = (egg, q) => {
   const [a, b] = [Math.hypot(...q.map((v, i) => v / egg[i])), Math.hypot(...q.map((v, i) => v / egg[i] ** 2))];
   return (a * (a - 1)) / Math.max(b, 1e-4);
@@ -239,12 +236,7 @@ const rigOf = (character) => {
   const low = [0, 1, 2].map((i) => Math.min(...points.map((p) => p[i])));
   const high = [0, 1, 2].map((i) => Math.max(...points.map((p) => p[i])));
   const hard = hardOn(character, solid, trunk, (p) => of[all.indexOf(p)]);
-  // How far from its place a part can still give something its colour.
-  const reach = all.map((p) => {
-    const own = p.type === TYPES.limb ? length(add(p.size, p.at, -1)) + Math.max(p.extra, p.end) : length(sizeOf(p));
-    return own + p.fur * 1.2 + p.k + 4;
-  });
-  return { limbs, of, reach, hard, low, high, far: (at) => nearest(solid, at) };
+  return { limbs, of, hard, low, high, far: (at) => nearest(solid, at) };
 };
 
 const rigs = new WeakMap();

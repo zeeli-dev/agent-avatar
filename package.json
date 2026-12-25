@@ -1,6 +1,6 @@
 {
   "name": "agent-avatar",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Plush avatars for AI agents, drawn live in 3D. One zero-dependency web component, 74 characters, six states, twelve colours.",
   "keywords": [
     "avatar",
@@ -65,10 +65,10 @@
     }
   },
   "devDependencies": {
-    "@biomejs/biome": "2.5.14",
-    "@playwright/test": "1.63.0",
-    "@types/react": "19.3.0",
-    "typescript": "7.0.2",
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.66.1",
+    "@types/react": "19.3.4",
+    "typescript": "7.1.2",
     "wrangler": "4.177.0"
   },
   "publishConfig": {

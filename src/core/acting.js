@@ -190,7 +190,7 @@ const STATES = {
     lean(aim.head, -0.13 * joy - 0.03);
     if (t < 1.9) return;
     const again = (t - 1.9) % 6.5;
-    if (cue({ ...me, now: again }, 4.5)) me.body.jump(0.45);
+    if (again >= 4.5 && again - me.step < 4.5) me.body.jump(0.45);
     if (me.small) return;
     const sway = wave(t, 2.6) * during(again, 0, 0.6, 3.4, 4.2);
     aim.x += sway * 1.4;
@@ -345,7 +345,7 @@ export const MOMENTS = {
   pop: {
     long: 0.75,
     play(aim, t, me) {
-      if (cue(me, 0)) me.body.drop(15);
+      if (cue(me, 0.01)) me.body.drop(15);
       hold(aim, 'arm', 0.6 * (1 - ease(t / 0.4)), 0.4 * (1 - ease(t / 0.4)));
     },
   },

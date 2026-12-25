@@ -20,4 +20,19 @@ body:
     id: set
     attributes:
       label: Set
-      options: [Jellies, Fruit bowl, Sweet shop, Little bots, Reef, Tiny monsters, Sky, Garden, Old friends, Party crew, Wild bunch, Edgy crew, New set]
+      options:
+        [
+          Jellies,
+          Fruit bowl,
+          Sweet shop,
+          Little bots,
+          Reef,
+          Tiny monsters,
+          Sky,
+          Garden,
+          Old friends,
+          Party crew,
+          Wild bunch,
+          Edgy crew,
+          New set,
+        ]

@@ -1,26 +1,19 @@
-// Draws every avatar on the page with one graphics context. A character is baked once into a block of
-// distances; after that a picture costs one small rectangle, and only when something moved.
+// Draws every avatar on the page with one graphics context. A character is sewn once into a net of triangles (nets.js);
+// after that a picture costs one small rectangle, and only when something moved.
+
 import { COLORS, rgb } from '../core/colors.js';
-import { rigFor } from './rig.js';
-import { BAKE, DRAW, LISTS, NOISE, NOISE_SIZE, SMALL, VERTEX } from './shaders.js';
-import { MOST_COLORS, MOST_PARTS, pack } from './shapes.js';
+import { clockOf } from './clock.js';
+import { floorOf, netOf, partsOf, wardrobe } from './nets.js';
+import { getHelp } from './sewing.js';
+import { standsAt } from './shade.js';
+import { DARK, FLOOR, LISTS, NET, NOISE, NOISE_SIZE, NUMBERS, TOY, VERTEX } from './shaders.js';
+import { MOST_PARTS } from './shapes.js';
 
 /** The picture is this much wider than the avatar's box, so there is room to hop and to throw up arms. */
 export const ROOM = 1.44;
-// More than there are characters: a page that shows them all would otherwise bake everybody again and again.
-const KEPT = 80;
-const GRID = [72, 72, 60];
-const LIMBS = [60, 60, 50];
-const NEAR = [40, 40, 34];
-// The same without a graphics chip.
-const COARSE = { GRID: [44, 44, 36], LIMBS: [36, 36, 30], NEAR: [28, 28, 24] };
-const BLOCKS = ['uNoise', 'uBody', 'uLimbsA', 'uLimbsB', 'uNear', 'uFar'];
 const HAIRLESS = 96; // below this many pixels nobody can tell a hair
 // What draws when there is no graphics chip.
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
-
-// How vectors are handed to the shader: WebGL's own numbers for float, vec2, vec3 and vec4.
-const SENDS = { 5126: 'uniform1fv', 35664: 'uniform2fv', 35665: 'uniform3fv', 35666: 'uniform4fv' };
 
 const PATIENCE = 4000; // how long a lost graphics chip may stay away, in milliseconds
 
@@ -28,22 +21,25 @@ let gl;
 let waiting;
 let slow = false;
 let patient = false; // whether pictures are fetched only once they are done
-let owed; // pictures the graphics chip is not done with, and the fence behind them
-// Who the programs are tried on.
-const NOBODY = { name: '', color: 'indigo', accent: 'indigo' };
+let owed = []; // those pictures
+let clock; // what the graphics chip is at
 
 let programs;
 let making; // the programs while they compile
 let beside; // the extension that says when they are done
 let firsts = []; // what is slow the first time: one a frame, before any picture
 let noise;
-let blocks = new Map(); // character name -> { packed, parts, textures }
+let floors; // the nets of the floor, a light one for small pictures
+let nets; // those of everybody who was sewn
+let shared; // the numbers of all pictures of a frame
+let aligned; // the step between two pictures in there
+let bigger; // how much bigger pictures are drawn than they are shown
 
 // Compiling takes a moment, so it happens beside the page: `begin` starts it and `finish` collects it.
-const begin = (fragment) => {
+const begin = ([vertex, fragment]) => {
   const program = gl.createProgram();
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
+    [gl.VERTEX_SHADER, vertex],
     [gl.FRAGMENT_SHADER, fragment],
   ]) {
     const shader = gl.createShader(type);
@@ -59,49 +55,37 @@ const finish = (program) => {
     const logs = gl.getAttachedShaders(program).map((shader) => gl.getShaderInfoLog(shader));
     throw new Error(`agent-avatar: ${logs.join(' ') || gl.getProgramInfoLog(program)}`);
   }
-  const at = {};
-  const kinds = {};
-  for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
-    const { name, type } = gl.getActiveUniform(program, i);
-    at[name.replace('[0]', '')] = gl.getUniformLocation(program, name);
-    kinds[name.replace('[0]', '')] = type;
-  }
-  return { program, at, kinds };
+  return { program, layer: gl.getUniformLocation(program, 'uLayer') };
 };
 
-// Makes blocks of the same size in one go, layer by layer. `kept` tells the program which ones.
-const blocksOf = (kinds, [w, h, d], wrap, fill, kept = 0) => {
+// The block of random things, layer by layer.
+const makeNoise = () => {
+  const { program, layer } = programs.clouds;
+  gl.useProgram(program);
+  gl.bindVertexArray(floors[0].net);
+  noise = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_3D, noise);
+  gl.texStorage3D(gl.TEXTURE_3D, 7, gl.RGBA8, NOISE_SIZE, NOISE_SIZE, NOISE_SIZE);
+  gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   const frame = gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-  const textures = kinds.map(([format, kind, type]) => {
-    const texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_3D, texture);
-    gl.texImage3D(gl.TEXTURE_3D, 0, format, w, h, d, 0, kind, type, null);
-    for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, p, gl.LINEAR);
-    for (const p of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, p, wrap);
-    return texture;
-  });
-  const slots = textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i);
-  gl.drawBuffers(slots);
-  gl.viewport(0, 0, w, h);
+  gl.viewport(0, 0, NOISE_SIZE, NOISE_SIZE);
   gl.disable(gl.SCISSOR_TEST);
-  gl.uniform3f(fill.uGrid ?? null, w, h, d);
-  gl.uniform1i(fill.uKept ?? null, kept);
-  for (let i = 0; i < d; i++) {
-    for (const [n, slot] of slots.entries()) gl.framebufferTextureLayer(gl.FRAMEBUFFER, slot, textures[n], 0, i);
-    gl.uniform1f(fill.uLayer, i);
+  for (let i = 0; i < NOISE_SIZE; i++) {
+    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, noise, 0, i);
+    gl.uniform1f(layer, i);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.deleteFramebuffer(frame);
-  return textures;
+  gl.generateMipmap(gl.TEXTURE_3D);
 };
 
 const start = () => {
   gl = null;
   if (typeof WebGL2RenderingContext === 'undefined') return;
   const canvas = document.createElement('canvas');
-  const wanted = { antialias: false, depth: false, powerPreference: 'low-power' };
+  const wanted = { antialias: true, depth: true, powerPreference: 'low-power' };
   gl = canvas.getContext('webgl2', { ...wanted, failIfMajorPerformanceCaveat: true });
   if (!gl) {
     // No graphics chip: a still picture that stays on the canvas until it is fetched.
@@ -125,51 +109,64 @@ const start = () => {
   prepare();
 };
 const prepare = () => {
-  blocks = new Map();
-  firsts = [];
-  owed = undefined;
-  if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) {
-    gl = null;
-    return;
-  }
+  owed = [];
+  clock = clockOf(gl);
   beside = gl.getExtension('KHR_parallel_shader_compile');
-  gl.bindVertexArray(gl.createVertexArray());
+  floors = [28, 40].map((across) => floorOf(gl, across));
+  nets = wardrobe(gl, sharpen);
+  shared = gl.createBuffer();
+  const step = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
+  aligned = Math.ceil((LINES * 16) / step) * step;
+  // Edges are smooth because every pixel is asked in a few places. Where a chip does not do that, pictures are bigger.
+  bigger = gl.getParameter(gl.SAMPLES) > 1 ? 1 : 2;
+  gl.frontFace(gl.CW);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   if (!slow) compile();
 };
-// Without a graphics chip there is one program for all sizes, made for the first picture.
 const compile = () => {
-  making = [NOISE, BAKE, DRAW, ...(slow ? [] : [SMALL])].map(begin);
+  getHelp();
+  making = [
+    [VERTEX, NOISE],
+    [FLOOR, DARK],
+    [NET, TOY],
+  ].map(begin);
 };
 const collect = () => {
   if (beside && making.some((program) => !gl.getProgramParameter(program, beside.COMPLETION_STATUS_KHR))) return;
-  const [clouds, blocky, large, small = large] = making.map(finish);
+  const [clouds, dark, toy] = making.map(finish);
   making = undefined;
-  programs = { bake: blocky, large, small };
-  for (const { program, at } of [large, small]) {
-    gl.useProgram(program);
-    for (const [i, name] of BLOCKS.entries()) gl.uniform1i(at[name], i);
-  }
-  const makeNoise = () => {
-    gl.useProgram(clouds.program);
-    [noise] = blocksOf(
-      [[gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE]],
-      [NOISE_SIZE, NOISE_SIZE, NOISE_SIZE],
-      gl.REPEAT,
-      clouds.at,
-    );
+  programs = { clouds, dark, toy };
+  for (const { program } of [dark, toy])
+    gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'Picture'), 0);
+  // A program is only really made when it draws for the first time, so each draws nothing once.
+  gl.uniformBlockBinding(toy.program, gl.getUniformBlockIndex(toy.program, 'Parts'), 1);
+  const parts = partsOf(gl, new Float32Array(LISTS * MOST_PARTS * 4));
+  const nothing = { parts, net: netOf(gl, new Uint8Array(120), new Uint16Array([0, 1, 2])).net, many: 3, under: 0 };
+  const try_ = (draws) => () => {
+    gl.bindBuffer(gl.UNIFORM_BUFFER, shared);
+    gl.bufferData(gl.UNIFORM_BUFFER, aligned, gl.STREAM_DRAW);
+    bindNoise();
+    place({ x: 0, y: 0, px: 1 }, 0);
+    draws();
   };
-  // The first use of a program finishes it, and the whole page waits for that.
-  const dot = (size) => () => drawOne({ character: NOBODY, pose: { zoom: 1 }, size, wide: 1, px: 1, x: 0, y: 0 });
-  if (slow) makeNoise();
-  else {
-    const bakeNobody = () => bake('', pack([]), { limbs: [], of: [], reach: [] });
-    firsts = [makeNoise, bakeNobody, dot(HAIRLESS), dot(1), () => forget('')];
-  }
+  firsts = [makeNoise, try_(() => drawFloor(floors[0])), try_(() => drawToy(nothing, false))];
+};
+
+// Whoever was drawn from a light net is drawn anew once there is a finer one; those that come together, together.
+const SHORT = 60;
+let sharpens = false;
+const sharpen = () => {
+  if (sharpens) return;
+  sharpens = true;
+  setTimeout(() => {
+    sharpens = false;
+    for (const again of onBack) again();
+  }, SHORT);
 };
 
 const onBack = new Set();
 const onGone = new Set();
-/** Called when the graphics chip came back and every picture has to be drawn again. */
+/** Called when every picture has to be drawn again: the graphics chip came back, or there are finer nets. */
 export const whenBack = (again) => onBack.add(again);
 
 /** Called when this graphics chip cannot draw them after all. */
@@ -178,7 +175,7 @@ export const whenGone = (goodbye) => onGone.add(goodbye);
 const giveUp = (why) => {
   console.warn(why);
   gl = null;
-  programs = making = owed = undefined;
+  programs = making = undefined;
   for (const goodbye of onGone) goodbye();
 };
 
@@ -187,25 +184,26 @@ export const able = () => {
   if (gl === undefined) start();
   return gl !== null;
 };
-/** Sends off everything asked for so far, with the pictures in it. */
-const send = (jobs) => {
-  owed = { jobs, fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
-  gl.flush();
-};
-/** Whether the graphics chip is still at it; its pictures are handed over once done. */
+/** Whether the graphics chip is still at it; without one, pictures are handed over once they are done. */
 export const busy = () => {
-  if (!owed) return false;
-  if (gl.getSyncParameter(owed.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
-  const { jobs, fence } = owed;
-  owed = undefined;
-  gl.deleteSync(fence);
+  if (!gl || clock.busy()) return !!gl;
+  const jobs = owed;
+  owed = [];
   if (jobs.length) handOver(jobs);
+  else if (proof) look();
   return false;
 };
+/**
+ * How many milliseconds the graphics chip was at pictures since this was last asked, and how many those were. Nothing
+ * while that is not known: an answer may come a frame or two after its pictures.
+ */
+export const spent = () => (gl ? clock.spent() : undefined);
 /** Whether it can be drawn right now; the first moments of a page go to getting ready. */
 export const ready = () => {
   if (!able() || busy() || gl.isContextLost()) return false;
   if (!programs && !making) compile();
+  // The helpers can sew while the programs compile.
+  if (making || firsts.length) nets.hurry();
   if (making) {
     try {
       collect();
@@ -215,9 +213,9 @@ export const ready = () => {
   } else if (firsts.length) {
     // Sent off at once, or all of it would happen with the first picture.
     firsts.shift()();
-    send([]);
+    clock.send();
   }
-  return !!programs && !firsts.length && !owed;
+  return !!programs && !firsts.length && !busy();
 };
 let soon;
 /** Gets everything ready, a step a frame, and says whether pictures can move here. */
@@ -235,70 +233,10 @@ export const getReady = () => {
 /** Whether there is a graphics chip, so pictures may move. */
 export const quick = () => !slow;
 
-/** A character's parts, on the graphics chip. */
-const partsOf = (packed, { of, reach }) => {
-  const limb = of.flatMap((limb, i) => [limb, reach[i] ** 2, 0, 0]);
-  const all = new Float32Array(LISTS.length * MOST_PARTS * 4);
-  for (const [i, list] of [packed.at, packed.size, packed.spin, packed.more, limb].entries()) {
-    all.set(list, i * MOST_PARTS * 4);
-  }
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.UNIFORM_BUFFER, buffer);
-  gl.bufferData(gl.UNIFORM_BUFFER, all, gl.STATIC_DRAW);
-  return buffer;
-};
-const giveParts = (at, { packed, parts }) => {
-  gl.uniform1i(at.uCount, packed.count);
-  gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, parts);
-};
-
-const forget = (name) => {
-  const { parts, textures } = blocks.get(name);
-  gl.deleteBuffer(parts);
-  for (const texture of textures) gl.deleteTexture(texture);
-  blocks.delete(name);
-};
-const bake = (name, packed, rig) => {
-  const { at } = programs.bake;
-  gl.useProgram(programs.bake.program);
-  const parts = partsOf(packed, rig);
-  giveParts(at, { packed, parts });
-  const each = (number) =>
-    Array.from({ length: 8 }, (_, slot) => rig.limbs.find((limb) => limb.slot === slot)).flatMap((limb) =>
-      limb ? number(limb) : [0, 0, 0, 1],
-    );
-  gl.uniform4fv(
-    at.uRoot,
-    each(({ root, long }) => [...root, long]),
-  );
-  gl.uniform4fv(
-    at.uWay,
-    each(({ way }) => [...way, 0]),
-  );
-  const edge = gl.CLAMP_TO_EDGE;
-  const skin = [gl.RG16F, gl.RG, gl.HALF_FLOAT];
-  const weight = [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
-  const fine = slow ? COARSE : { GRID, LIMBS, NEAR };
-  const textures = [
-    ...blocksOf([skin], fine.GRID, edge, at),
-    ...blocksOf([skin, skin], fine.LIMBS, edge, at, 1),
-    ...blocksOf([weight, weight], fine.NEAR, edge, at, 2),
-  ];
-  const made = { packed, parts, textures };
-  blocks.set(name, made);
-  if (blocks.size > KEPT) forget(blocks.keys().next().value);
-  return made;
-};
-/** Whether somebody's blocks are there already, so that a picture costs only itself. */
-export const known = ({ name }) => blocks.has(name);
-const baked = (character) => {
-  const { name } = character;
-  const kept = blocks.get(name);
-  if (!kept) return bake(name, pack(character.parts), rigFor(character));
-  blocks.delete(name);
-  blocks.set(name, kept);
-  return kept;
-};
+/** Whether somebody is sewn already, so that a picture costs only itself. Whoever is not is sewn as soon as there is time. */
+export const known = (character) => nets.has(character);
+/** Gets on with sewing somebody for a few milliseconds. Returns whether that is done. */
+export const meet = (character) => nets.meet(character);
 
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // Light, main and deep of any colour; the deep one is richer, never just darker.
@@ -308,33 +246,35 @@ const rampOf = (ink) => {
   const mean = (main[0] + main[1] + main[2]) / 3;
   return [blend(main, [1, 1, 1], 0.42), main, main.map((v) => Math.max(0, (v + (v - mean) * 0.45) * 0.64))];
 };
-const paint = (inks, own, second) => {
-  const all = new Float32Array(MOST_COLORS * 9);
-  for (const [i, ink] of inks.entries()) all.set(rampOf(ink === 'c' ? own : ink === 'd' ? second : ink).flat(), i * 9);
-  return all;
+const paint = (inks, own, second) =>
+  inks.flatMap((ink) => rampOf(ink === 'c' ? own : ink === 'd' ? second : ink).flat());
+
+// Where each list of numbers begins in the buffer, counted in lines of four.
+let LINES = 0;
+const PLACES = Object.fromEntries(
+  NUMBERS.map(([name, many, wide]) => {
+    const place = [LINES * 4, wide];
+    LINES += many;
+    return [name, place];
+  }),
+);
+/** Writes the numbers of one picture, whatever of them the programs know. */
+const write = (all, from, numbers) => {
+  for (const name in numbers) {
+    const place = PLACES[name];
+    if (!place) continue;
+    const [at, wide] = place;
+    const list = numbers[name];
+    for (let i = 0; i < list.length; i++) all[from + at + Math.floor(i / wide) * 4 + (i % wide)] = list[i];
+  }
 };
 
-/** Hands over numbers, however many of what the shader asks for. */
-const give = ({ at, kinds }, name, v) => {
-  if (!at[name]) return;
-  if (kinds[name] === gl.INT) gl.uniform1i(at[name], v);
-  else if (kinds[name] === gl.FLOAT_MAT3) gl.uniformMatrix3fv(at[name], false, v);
-  else if (kinds[name] === gl.FLOAT_MAT4x3) gl.uniformMatrix4x3fv(at[name], false, v);
-  else if (v.length) gl[SENDS[kinds[name]]](at[name], v);
-};
-
-// Small pictures are drawn larger and scaled down, which keeps eyes crisp and hair calm. One of many in a fast
-// movement (`brisk`) makes do with less: nobody can count hairs that fly past.
-const sharper = ({ size, brisk }) => {
-  if (slow || size > 260) return 1;
-  return (size < 90 ? 2 : 1.5) * (brisk ? 0.76 : 1);
-};
 /** Finds every picture its own place on the shared canvas, in rows. */
 const lay = (jobs) => {
   let [x, y, row, wide] = [0, 0, 0, 0];
   for (const job of jobs) {
     job.wide = Math.max(1, Math.round(job.size * ROOM));
-    job.px = Math.round(job.wide * sharper(job));
+    job.px = job.wide * bigger;
     if (x && x + job.px > 2048) [x, y, row] = [0, y + row, 0];
     [job.x, job.y] = [x, y];
     x += job.px;
@@ -342,41 +282,78 @@ const lay = (jobs) => {
   }
   return [wide, y + row];
 };
-const drawOne = ({ character, color, pose, size, wide, px, x, y }) => {
-  const who = baked(character);
-  const { packed, textures } = who;
-  const how = size < HAIRLESS ? programs.small : programs.large;
-  const { at } = how;
-  gl.useProgram(how.program);
+// How closely the eye looks through the hair, at every level: in how many steps at most, and how much longer they are.
+const CARE = [
+  [24, 1],
+  [14, 1.7],
+  [9, 2.6],
+];
+const SMALL = 150; // below this one step sees as much as two
+/** Whether hairs show at all, and the care for them. */
+const careFor = (size, level) => {
+  const [most, longer] = CARE[level];
+  if (size < SMALL) return [size < HAIRLESS || level ? 0 : 1, most / 2, longer * 2];
+  return [1, most, longer];
+};
+const numbersOf = ({ character, color, pose, size, wide, px, level = 0 }, { inks, shapes }) => {
+  const reach = (60 * ROOM) / pose.zoom;
+  const unit = (2 * reach) / wide;
+  return {
+    ...pose,
+    uMore: [(2 * reach) / px, reach, Math.max(1.15, Math.min(3.4, unit * 2.5)), pose.uHards],
+    uFine: [...careFor(size, level), bigger > 1 ? 1 : 0.5],
+    uInk: paint(inks, color ?? character.color, character.accent),
+    uShape: shapes.flatMap((shape) => standsAt(shape, pose)),
+    uGirth: shapes.flatMap(({ girth }) => girth),
+  };
+};
+const bindNoise = () => {
+  gl.activeTexture(gl.TEXTURE0);
+  gl.bindTexture(gl.TEXTURE_3D, noise);
+};
+/** Turns to the place of one picture, and to its numbers. */
+const place = ({ x, y, px }, i) => {
   gl.enable(gl.SCISSOR_TEST);
   gl.viewport(x, y, px, px);
   gl.scissor(x, y, px, px);
-  for (const [i, texture] of [noise, ...textures].entries()) {
-    gl.activeTexture(gl.TEXTURE0 + i);
-    gl.bindTexture(gl.TEXTURE_3D, texture);
-  }
-  gl.activeTexture(gl.TEXTURE0);
-  giveParts(at, who);
-  gl.uniform3fv(at.uInk, paint(packed.inks, color ?? character.color, character.accent));
-  const { zoom, ...numbers } = pose;
-  const reach = (60 * ROOM) / zoom;
-  gl.uniform4f(at.uTile, (2 * reach) / px, reach, x, y);
-  gl.uniform1f(at.uHair, Math.max(1.15, Math.min(3.4, ((2 * reach) / wide) * 2.5)));
-  for (const [name, values] of Object.entries(numbers)) give(how, name, values);
-  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindBufferRange(gl.UNIFORM_BUFFER, 0, shared, i * aligned, LINES * 16);
+};
+const drawFloor = ({ net, across, many }) => {
+  for (const what of [gl.DEPTH_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.CULL_FACE]) gl.disable(what);
+  gl.enable(gl.BLEND);
+  gl.useProgram(programs.dark.program);
+  gl.uniform1f(programs.dark.layer, across);
+  gl.bindVertexArray(net);
+  gl.drawElements(gl.TRIANGLES, many, gl.UNSIGNED_SHORT, 0);
+};
+const drawToy = ({ net, many, under, parts }, turned) => {
+  for (const what of [gl.DEPTH_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.CULL_FACE]) gl.enable(what);
+  gl.useProgram(programs.toy.program);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, parts);
+  gl.bindVertexArray(net);
+  // Hair is seen through, so what is behind comes first: the net is there twice, once in each order.
+  gl.uniform1f(programs.toy.layer, 1);
+  gl.drawElements(gl.TRIANGLES, many, gl.UNSIGNED_SHORT, turned ? many * 2 : 0);
+  // And the skin around corners, where the eye may find its way between two coats.
+  gl.uniform1f(programs.toy.layer, 0);
+  if (under) gl.drawElements(gl.TRIANGLES, under, gl.UNSIGNED_SHORT, many * 4);
 };
 
-// Some Android drivers draw but hand the page an empty picture. The first one tells, looked at very small: then
-// pixels are read back, which is slower. Without any pixels nothing can be drawn at all.
+// Some Android drivers draw but hand the page an empty picture. The first one tells, looked at very small and only
+// once the chip is done with it, so nobody waits. If it is empty, pixels are read back, which is slower; and without
+// any pixels nothing can be drawn at all.
 let handsOver; // whether the page gets what the graphics chip drew; unknown until the first picture
-const look = ({ x, y, px }) => {
-  const small = Object.assign(document.createElement('canvas'), { width: 8, height: 8 });
-  const pen = small.getContext('2d');
-  pen.drawImage(gl.canvas, x, gl.canvas.height - y - px, px, px, 0, 0, 8, 8);
-  handsOver = pen.getImageData(0, 0, 8, 8).data.some((v) => v);
+let proof; // the first picture, very small
+const prove = ({ x, y, px }) => {
+  proof = Object.assign(document.createElement('canvas'), { width: 8, height: 8 }).getContext('2d');
+  proof.drawImage(gl.canvas, x, gl.canvas.height - y - px, px, px, 0, 0, 8, 8);
+};
+const look = () => {
+  handsOver = proof.getImageData(0, 0, 8, 8).data.some((v) => v);
+  proof = undefined;
   if (handsOver) return;
   slow = true;
-  if (!pixels({ x, y, px }).some((v) => v)) giveUp(new Error('agent-avatar: this graphics chip draws nothing'));
+  for (const again of onBack) again();
 };
 const pixels = ({ x, y, px }) => {
   const all = new Uint8Array(px * px * 4);
@@ -386,8 +363,9 @@ const pixels = ({ x, y, px }) => {
 /** What a job drew: the picture, and where in it. */
 const pictureOf = (job) => {
   const { x, y, px } = job;
-  if (handsOver) return [gl.canvas, x, gl.canvas.height - y - px];
+  if (handsOver !== false) return [gl.canvas, x, gl.canvas.height - y - px];
   const all = pixels(job);
+  if (!all.some((v) => v)) giveUp(new Error('agent-avatar: this graphics chip draws nothing'));
   const page = Object.assign(document.createElement('canvas'), { width: px, height: px });
   const image = new ImageData(px, px);
   // Upside down, and see-through colours are darker there.
@@ -401,29 +379,58 @@ const pictureOf = (job) => {
   return [page, 0, 0];
 };
 
+// The shared canvas is as big as it has to be: all of it is cleared and handed over, whatever is on it. It grows at
+// once and shrinks when it has been too big for a while.
+const ROUGHLY = 64;
+const WHILE = 12;
+let roomy = 0; // for how many batches it was too big
+const fit = (w, h) => {
+  const { canvas } = gl;
+  const [wide, high] = [w, h].map((v) => Math.ceil(v / ROUGHLY) * ROUGHLY);
+  roomy = wide * high * 2 < canvas.width * canvas.height ? roomy + 1 : 0;
+  if (canvas.width >= wide && canvas.height >= high && roomy < WHILE) return;
+  const grows = roomy < WHILE;
+  canvas.width = grows ? Math.max(wide, canvas.width) : wide;
+  canvas.height = grows ? Math.max(high, canvas.height) : high;
+  roomy = 0;
+};
+
 /**
  * Draws some avatars, each into one canvas or more. A job is { canvases, character, color, pose, size }: `pose` holds
  * the numbers of motion.js and face.js by name and the zoom, `size` the width of the avatar's box in device pixels,
- * `brisk` says that it moves fast.
+ * `level` how fine it is: 0 the best, 2 what a small phone can do.
  */
 export const draw = (jobs) => {
   if (!ready() || !jobs.length) return;
-  const [w, h] = lay(jobs);
-  if (gl.canvas.width < w) gl.canvas.width = w;
-  if (gl.canvas.height < h) gl.canvas.height = h;
-  gl.disable(gl.BLEND);
-  for (const job of jobs) drawOne(job);
-  if (patient) send(jobs);
+  fit(...lay(jobs));
+  const all = new Float32Array((jobs.length * aligned) / 4);
+  for (const [i, job] of jobs.entries()) {
+    job.net = nets.get(job.character, job.size);
+    write(all, (i * aligned) / 4, numbersOf(job, job.net));
+  }
+  gl.bindBuffer(gl.UNIFORM_BUFFER, shared);
+  gl.bufferData(gl.UNIFORM_BUFFER, all, gl.STREAM_DRAW);
+  bindNoise();
+  clock.begin();
+  gl.disable(gl.SCISSOR_TEST);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  for (const [i, job] of jobs.entries()) {
+    place(job, i);
+    drawFloor(floors[job.size < HAIRLESS ? 0 : 1]);
+    drawToy(job.net, job.pose.uTurn[8] < 0);
+  }
+  clock.send(jobs.length);
+  if (patient) owed = jobs;
   else handOver(jobs);
 };
 const handOver = (jobs) => {
   // Lost while it drew: what the page shows stays.
   if (gl.isContextLost()) return;
-  if (handsOver === undefined) look(jobs[0]);
-  if (!gl) return;
+  if (handsOver === undefined) prove(jobs[0]);
   for (const job of jobs) {
     const { canvases, wide, px } = job;
     const [picture, x, y] = pictureOf(job);
+    if (!gl) return;
     for (const canvas of canvases) {
       // Both: a new canvas is 300 by 150, so for a picture 300 wide the width alone looks right already.
       if (canvas.width !== wide || canvas.height !== wide) canvas.width = canvas.height = wide;

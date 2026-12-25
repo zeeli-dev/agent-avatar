@@ -6,7 +6,7 @@
 
 [![CI](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml/badge.svg)](https://github.com/zeeli-dev/agent-avatar/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/agent-avatar?color=f45120)](https://www.npmjs.com/package/agent-avatar)
-[![gzip size](https://img.shields.io/badge/gzip-67%20kB-6cb17b)](scripts/size.mjs)
+[![gzip size](https://img.shields.io/badge/gzip-102%20kB-6cb17b)](scripts/size.mjs)
 [![license](https://img.shields.io/badge/license-MIT-94999f)](LICENSE)
 
 [Docs and playground](https://avatars.zeeli.dev) · [Characters](#characters) · [Colours](#colours) · [API](#api) · [Contributing](CONTRIBUTING.md)
@@ -23,7 +23,7 @@ Agent tools show a lot of status: this sub-agent is thinking, that one needs app
 - **Real 3D, real materials.** Fur, wool, felt and knit, drawn live with WebGL2. Hover one and its eyes, then its head, then its body turn to you.
 - **It weighs something.** Press it and your finger leaves a dent, right there, while the rest of it leans away. It crouches before it jumps, its arms and ears arrive late, and when it twirls you see its back.
 - **Twelve colours.** Every character can wear any of them.
-- **Zero dependencies, 67 kB gzipped** for all 74 characters. No images or models to load.
+- **Zero dependencies, 102 kB gzipped** for all 74 characters. No images or models to load.
 - **Made for lists of agents.** All avatars share one graphics context, draw only as many pictures as a movement needs, take turns when many move at once, and stop when they scroll out of view.
 - **Accessible.** Each avatar has an accessible label, and `prefers-reduced-motion` turns it into a still picture: only its face changes with the state. It does not follow, turn or blink.
 - **Typed.** TypeScript types, including the React JSX element.
@@ -52,7 +52,9 @@ Import the package once. That registers `<agent-avatar>`.
 import 'agent-avatar';
 
 export function AgentRow({ agent }) {
-  return <agent-avatar variant={agent.avatar} state={agent.status} size={28} label={`${agent.name} is ${agent.status}`} />;
+  return (
+    <agent-avatar variant={agent.avatar} state={agent.status} size={28} label={`${agent.name} is ${agent.status}`} />
+  );
 }
 ```
 
@@ -66,16 +68,16 @@ export function AgentRow({ agent }) {
 
 <img src="docs/assets/states.gif" alt="Bloop, Axo, Telly and Fuzz in each of the six states" width="100%" />
 
-| State | Look | Use it for |
-| --- | --- | --- |
-| `idle` | Blinks, breathes, turns a little there and back, looks around | Waiting for work |
-| `working` | Blue typing dots, eyes on the work, hands typing, now and then a thought | Running a task |
-| `attention` | Orange `!` badge, wide eyes, leans over and waves, waits, asks again | Needs input or approval |
-| `done` | Green check badge, laughs, jumps, sparkles | Finished |
-| `sleeping` | Eyes closed, sunk into itself, z z | Paused or switched off |
-| `error` | Red cross badge, worried, hangs its arms and sighs | Failed |
+| State       | Look                                                                     | Use it for              |
+| ----------- | ------------------------------------------------------------------------ | ----------------------- |
+| `idle`      | Blinks, breathes, turns a little there and back, looks around            | Waiting for work        |
+| `working`   | Blue typing dots, eyes on the work, hands typing, now and then a thought | Running a task          |
+| `attention` | Orange `!` badge, wide eyes, leans over and waves, waits, asks again     | Needs input or approval |
+| `done`      | Green check badge, laughs, jumps, sparkles                               | Finished                |
+| `sleeping`  | Eyes closed, sunk into itself, z z                                       | Paused or switched off  |
+| `error`     | Red cross badge, worried, hangs its arms and sighs                       | Failed                  |
 
-Badge colours cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
+Badges cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
 
 ## Characters
 
@@ -143,16 +145,16 @@ The states look alike on everybody, so you learn them once; what they are and ho
 
 ### Attributes
 
-| Attribute | Values | Default |
-| --- | --- | --- |
-| `variant` | `bloop` `bean` `dewy` `starla` `petal` `lovey` `hexi` `squish` · `berry` `peachy` `zesty` `melon` `piney` `avo` · `dona` `scoop` `cuppy` `maca` `flan` `popsi` · `telly` `gumbo` `tama` `rolo` `beat` `whirl` · `puffy` `luma` `axo` `pinch` `wally` `shelly` · `fuzz` `moss` `yeti` `batsy` `impy` `loot` · `sunny` `luna` `zoomy` `ringo` `iris` `terra` · `prickle` `shroom` `helio` `dotty` `flutter` `sprout` · `mochi` `byte` `orbit` `teddy` `pip` `kero` · `boo` `neko` `rex` `boba` `octo` `buzz` · `nimbus` `toasty` `quack` `zorp` `turbo` `ember` · `smokey` `pugsy` `spike` `glitch` `tagz` `chomp` | `mochi` |
-| `state` | `idle` · `working` · `attention` · `done` · `sleeping` · `error` | `idle` |
-| `color` | One of the twelve [colours](#colours) | The character's own |
-| `badge` | `off` hides the corner badge, for pages that show the state themselves | `on` |
-| `watch` | Present or not. Follows the pointer wherever it is on the page, and sways a little all the time. For one or a few big avatars, not a list | Not set |
-| `area` | Selector of an ancestor, such as `button` or `.card`. Hovering or pressing it counts as hovering the avatar | The avatar |
-| `size` | Number in px, or any CSS length. Numbers of 32 or less turn on lite mode. | `96px` |
-| `label` | Accessible label | `Agent <state>` |
+| Attribute | Values                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Default             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `variant` | `bloop` `bean` `dewy` `starla` `petal` `lovey` `hexi` `squish` · `berry` `peachy` `zesty` `melon` `piney` `avo` · `dona` `scoop` `cuppy` `maca` `flan` `popsi` · `telly` `gumbo` `tama` `rolo` `beat` `whirl` · `puffy` `luma` `axo` `pinch` `wally` `shelly` · `fuzz` `moss` `yeti` `batsy` `impy` `loot` · `sunny` `luna` `zoomy` `ringo` `iris` `terra` · `prickle` `shroom` `helio` `dotty` `flutter` `sprout` · `mochi` `byte` `orbit` `teddy` `pip` `kero` · `boo` `neko` `rex` `boba` `octo` `buzz` · `nimbus` `toasty` `quack` `zorp` `turbo` `ember` · `smokey` `pugsy` `spike` `glitch` `tagz` `chomp` | `mochi`             |
+| `state`   | `idle` · `working` · `attention` · `done` · `sleeping` · `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `idle`              |
+| `color`   | One of the twelve [colours](#colours)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The character's own |
+| `badge`   | `off` hides the corner badge, for pages that show the state themselves                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `on`                |
+| `watch`   | Present or not. Follows the pointer wherever it is on the page, and sways a little all the time. For one or a few big avatars, not a list                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Not set             |
+| `area`    | Selector of an ancestor, such as `button` or `.card`. Hovering or pressing it counts as hovering the avatar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | The avatar          |
+| `size`    | Number in px, or any CSS length. Numbers of 32 or less turn on lite mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `96px`              |
+| `label`   | Accessible label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `Agent <state>`     |
 
 Style the host like any inline-block element. `--size` sets the size from CSS.
 
@@ -161,11 +163,11 @@ Style the host like any inline-block element. `--size` sets the size from CSS.
 ```js
 import { AgentAvatar, CHARACTERS, COLORS, SETS, STATES, VARIANTS } from 'agent-avatar';
 
-VARIANTS;                    // ['bloop', 'bean', ...]
-CHARACTERS.rex.title;        // 'Rex'; also set and description
-CHARACTERS.bloop.color;      // 'aqua', what it wears by itself; accent is its second colour
-SETS;                        // [{ id: 'jellies', title: 'Jellies' }, ...]
-COLORS.sky;                  // ['#c0eaff', '#41b3ff', '#146fe6']: light, main and deep
+VARIANTS; // ['bloop', 'bean', ...]
+CHARACTERS.rex.title; // 'Rex'; also set and description
+CHARACTERS.bloop.color; // 'aqua', what it wears by itself; accent is its second colour
+SETS; // [{ id: 'jellies', title: 'Jellies' }, ...]
+COLORS.sky; // ['#c0eaff', '#41b3ff', '#146fe6']: light, main and deep
 
 document.querySelector('agent-avatar').greet(); // says hello, as when the pointer arrives
 ```
@@ -175,13 +177,15 @@ Importing in Node or during SSR is safe. The element only renders in the browser
 ## Performance
 
 - All avatars on a page share one WebGL2 context. Each shows its picture on a small canvas of its own.
-- A character's shape is worked out once and kept, so every other avatar of the same character reuses it.
-- A picture is drawn only when something moved, and only as often as that needs: a jump or a touch gets every frame, work 30 a second, breathing 15. In a small list idle and sleeping avatars stand still between two moments, and nothing is drawn.
+- A character is sewn once, in the background, as a net of triangles: a light one for the first picture, then a finer one for its size. Every other avatar of the same character reuses it. The sewing is done by up to two workers from a `blob:` address; under a security policy without `worker-src blob:` the page sews by itself, a little at a time, and nothing needs to change.
+- A picture is drawn only when something moved far enough to be seen: a jump or a touch gets every frame, work up to 30 a second, breathing up to 15, and small avatars fewer than big ones. In a small list, and among eight or more, small idle avatars stand still between two moments, and the moments take turns.
+- Movement always runs at real speed. A slow machine gets fewer and simpler pictures, never slow motion.
+- The page goes first. While somebody scrolls, drags something or taps something open, avatars hold still, and they go on softly afterwards. While somebody types they move at a low rate. In a closed part of the page, off screen, in a hidden tab and on a page that is being left nothing is drawn.
+- How much they take follows what it really costs: the time of the graphics chip and of the page's own thread, and how the page's frames do. Under pressure breathing gets fewer pictures first, then pictures get simpler, then everybody gets fewer, then small idle ones stand still. Phones start in the middle and earn more.
+- Whoever is on screen gets a first picture first, one new character a frame. An avatar that comes back to the page shows its last picture at once.
 - Two of the same character that do the same share one picture.
 - Pictures under 48px have no single hairs, which nobody could see, and cost far less.
-- When many move at once they take turns, within a budget per frame that follows the speed of the machine. In a list of hundreds, faces may update a little later; the page keeps scrolling.
-- One shared `IntersectionObserver` stops avatars off screen, and nothing happens in a hidden tab.
-- Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`.
+- Every movement happens in the scene. Only badges and sparkles are CSS, and they only animate `transform` and `opacity`, never off screen.
 - The first use of a drawing program holds up the whole page for a moment, whatever it draws, so before the first picture that happens one program a frame. A page that opens with an animation can get it over with first: `await getReady()` works without an avatar, and says whether there is a graphics chip.
 - Lite mode (32px or smaller) fills the box with the toy, enlarges the face, and keeps badges still and sparkles away.
 

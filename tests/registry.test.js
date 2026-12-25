@@ -4,8 +4,9 @@ import { test } from 'node:test';
 import { CHARACTERS, SETS, VARIANTS } from '../src/characters/index.js';
 import { COLORS } from '../src/core/colors.js';
 import { STATES } from '../src/core/parts.js';
-import { faceNumbers, mood } from '../src/plush/face.js';
-import { MATERIALS, MOST_COLORS, MOST_PARTS, pack } from '../src/plush/shapes.js';
+import { Faces, mood } from '../src/plush/face.js';
+import { pattern } from '../src/plush/sewing.js';
+import { MATERIALS, MOST_COLORS, MOST_PARTS } from '../src/plush/shapes.js';
 
 const all = Object.values(CHARACTERS);
 const MOTIONS = ['hop', 'waddle', 'heavy', 'rock', 'wobble', 'float', 'flutter', 'stiff'];
@@ -37,10 +38,9 @@ for (const c of all) {
     assert.ok(COLORS[c.accent] || HEX.test(c.accent), `accent ${c.accent}`);
     assert.ok(MOTIONS.includes(c.motion), `motion ${c.motion}`);
 
-    const packed = pack(c.parts);
-    assert.ok(packed.count <= MOST_PARTS && packed.inks.length <= MOST_COLORS);
-    for (const list of [packed.at, packed.size, packed.spin, packed.more])
-      assert.ok(list.every(Number.isFinite), 'a number is missing');
+    const packed = pattern(c);
+    assert.ok(packed.parts.length <= MOST_PARTS && packed.inks.length <= MOST_COLORS);
+    assert.ok(packed.parts.flat().every(Number.isFinite), 'a number is missing');
     for (const ink of packed.inks.slice(2)) assert.ok(COLORS[ink] || HEX.test(ink), `colour ${ink}`);
 
     // Everybody has something to touch: a toy of bare material looks like plastic.
@@ -58,7 +58,10 @@ test('every state has its own face, and every number of it is there', () => {
   const faces = STATES.map((state) => JSON.stringify(mood(state)));
   assert.equal(new Set(faces).size, STATES.length);
   for (const c of all) {
-    const numbers = Object.values(faceNumbers(c.face, c.color, mood('attention'))).flat();
+    const face = new Faces();
+    face.wear(mood('attention'));
+    const numbers = Object.values(face.numbers({}, c.face, c.color)).flatMap((list) => [...list]);
+    assert.ok(numbers.length > 20, c.name);
     assert.ok(numbers.every(Number.isFinite), c.name);
   }
 });

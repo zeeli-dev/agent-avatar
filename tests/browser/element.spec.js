@@ -155,9 +155,14 @@ test('badge="off" hides the badge and the z z', async ({ lib }) => {
       const a = document.createElement('agent-avatar');
       for (const [k, v] of Object.entries(attrs)) a.setAttribute(k, v);
       document.body.append(a);
-      return ['.b-working', '.zzz'].map((s) => getComputedStyle(a.shadowRoot.querySelector(s)).display !== 'none');
+      return ['.b-done', '.zzz'].map((s) => {
+        const one = a.shadowRoot.querySelector(s);
+        return !!one && getComputedStyle(one).display !== 'none';
+      });
     }, attrs);
-  expect(await shown({ state: 'working' })).toEqual([true, true]);
+  expect(await shown({ state: 'idle' })).toEqual([false, false]);
+  expect(await shown({ state: 'done' })).toEqual([true, true]);
+  expect(await shown({ state: 'done', badge: 'off' })).toEqual([false, false]);
   expect(await shown({ state: 'working', badge: 'off' })).toEqual([false, false]);
 });
 
@@ -352,7 +357,7 @@ test('getReady tries every program before anybody is there, one a frame', async 
   // A machine with a graphics chip, as far as the library can tell.
   await page.addInitScript(() => {
     const chip = WebGL2RenderingContext.prototype;
-    const { getParameter, drawArrays } = chip;
+    const { getParameter } = chip;
     chip.getParameter = function (name) {
       return name === 37446 ? 'A graphics chip' : getParameter.call(this, name);
     };
@@ -360,20 +365,23 @@ test('getReady tries every program before anybody is there, one a frame', async 
     window.uses = new Map();
     const count = () => requestAnimationFrame(count, frame++);
     count();
-    chip.drawArrays = function (...rest) {
-      const program = this.getParameter(this.CURRENT_PROGRAM);
-      if (!uses.has(program)) uses.set(program, frame);
-      drawArrays.apply(this, rest);
-    };
+    for (const how of ['drawArrays', 'drawElements']) {
+      const draw = chip[how];
+      chip[how] = function (...rest) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        if (!uses.has(program)) uses.set(program, frame);
+        draw.apply(this, rest);
+      };
+    }
   });
   await page.goto('/tests/browser/blank.html');
   expect(await page.evaluate(async () => (await import('/src/index.js')).getReady())).toBe(true);
   const frames = await page.evaluate(() => [...uses.values()]);
-  expect(frames).toHaveLength(4);
-  expect(new Set(frames).size).toBe(4);
+  expect(frames).toHaveLength(3);
+  expect(new Set(frames).size).toBe(3);
   await mount(page, { variant: 'rolo', size: '64' });
   await expect.poll(() => painted(page), { timeout: 15_000 }).toEqual([true]);
-  expect(await page.evaluate(() => uses.size)).toBe(4);
+  expect(await page.evaluate(() => uses.size)).toBe(3);
   expect(errors).toEqual([]);
 });
 
@@ -477,5 +485,6 @@ test('reaching its card with the keyboard says hello too', async ({ lib }) => {
   });
   await listen(lib);
   await lib.keyboard.press('Tab');
-  await expect.poll(() => acts(lib)).toMatch(HELLO);
+  // Where the processor draws, the first picture can take longer than a poll waits.
+  await expect.poll(() => acts(lib), { timeout: 20_000 }).toMatch(HELLO);
 });

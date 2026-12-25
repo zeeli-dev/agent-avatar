@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test as base, expect } from '@playwright/test';
 
 // Blank page with the library loaded and console errors collected.
@@ -34,7 +35,9 @@ export const smallChip = (page) =>
         .map((i) => this.getActiveUniform(program, i))
         .reduce((sum, { type, size }) => sum + size * (rows[type] ?? 1), 0);
       asked.push(slots);
+      // What a vertex brings along has places of its own, 16 of them; colours have four.
       const source = this.getAttachedShaders(program)
+        .filter((shader) => this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER)
         .map((shader) => this.getShaderSource(shader))
         .join();
       if (slots > 224 || /location\s*=\s*[4-9]/.test(source)) refused.add(program);
@@ -47,4 +50,24 @@ export const smallChip = (page) =>
       drawBuffers.call(this, buffers);
     };
   });
+/** Puts painter.js in the place of the graphics chip, and counts questions about the layout. */
+export const painted = async (page) => {
+  const path = fileURLToPath(new URL('./painter.js', import.meta.url));
+  await page.route('**/src/plush/stage.js', (route) => route.fulfill({ path }));
+  await page.addInitScript(() => {
+    window.asked = 0;
+    const { getBoundingClientRect } = Element.prototype;
+    Element.prototype.getBoundingClientRect = function () {
+      asked++;
+      return getBoundingClientRect.call(this);
+    };
+    const { get } = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth');
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      get() {
+        asked++;
+        return get.call(this);
+      },
+    });
+  });
+};
 export { expect };
