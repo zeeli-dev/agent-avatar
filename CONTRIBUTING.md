@@ -52,7 +52,12 @@ src/
   plush/plush.js      what a character file imports
   plush/rig.js        finds the limbs among the parts, and their joints
   plush/motion.js     the springs: weight, jumps, dents, limbs that hang
-  plush/shaders.js    the programs: one bakes a shape, one draws it with its hair, one draws it small
+  plush/mesh.js       sews: turns the parts into a net of triangles, with the hair and the light in its knots
+  plush/sewing.js     who sews: workers, or the page a slice at a time
+  plush/nets.js       the nets on the graphics chip: a light one first, then one for the size of the picture
+  plush/shaders.js    the programs: one draws a net with its hair, one the floor with the shadow
+  plush/shade.js      where the shadow of a pose falls
+  plush/clock.js      how long the graphics chip took for the last pictures
   plush/stage.js      the one graphics context every avatar shares
   characters/         one file per character, plus index.js (the registry)
 docs/                 docs site: index.html, app.js, styles.css, favicons, 404 page, _headers

@@ -357,7 +357,7 @@ test('getReady tries every program before anybody is there, one a frame', async 
   // A machine with a graphics chip, as far as the library can tell.
   await page.addInitScript(() => {
     const chip = WebGL2RenderingContext.prototype;
-    const { getParameter, drawArrays } = chip;
+    const { getParameter } = chip;
     chip.getParameter = function (name) {
       return name === 37446 ? 'A graphics chip' : getParameter.call(this, name);
     };
@@ -365,20 +365,23 @@ test('getReady tries every program before anybody is there, one a frame', async 
     window.uses = new Map();
     const count = () => requestAnimationFrame(count, frame++);
     count();
-    chip.drawArrays = function (...rest) {
-      const program = this.getParameter(this.CURRENT_PROGRAM);
-      if (!uses.has(program)) uses.set(program, frame);
-      drawArrays.apply(this, rest);
-    };
+    for (const how of ['drawArrays', 'drawElements']) {
+      const draw = chip[how];
+      chip[how] = function (...rest) {
+        const program = this.getParameter(this.CURRENT_PROGRAM);
+        if (!uses.has(program)) uses.set(program, frame);
+        draw.apply(this, rest);
+      };
+    }
   });
   await page.goto('/tests/browser/blank.html');
   expect(await page.evaluate(async () => (await import('/src/index.js')).getReady())).toBe(true);
   const frames = await page.evaluate(() => [...uses.values()]);
-  expect(frames).toHaveLength(4);
-  expect(new Set(frames).size).toBe(4);
+  expect(frames).toHaveLength(3);
+  expect(new Set(frames).size).toBe(3);
   await mount(page, { variant: 'rolo', size: '64' });
   await expect.poll(() => painted(page), { timeout: 15_000 }).toEqual([true]);
-  expect(await page.evaluate(() => uses.size)).toBe(4);
+  expect(await page.evaluate(() => uses.size)).toBe(3);
   expect(errors).toEqual([]);
 });
 

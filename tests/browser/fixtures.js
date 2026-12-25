@@ -35,7 +35,9 @@ export const smallChip = (page) =>
         .map((i) => this.getActiveUniform(program, i))
         .reduce((sum, { type, size }) => sum + size * (rows[type] ?? 1), 0);
       asked.push(slots);
+      // What a vertex brings along has places of its own, 16 of them; colours have four.
       const source = this.getAttachedShaders(program)
+        .filter((shader) => this.getShaderParameter(shader, this.SHADER_TYPE) === this.FRAGMENT_SHADER)
         .map((shader) => this.getShaderSource(shader))
         .join();
       if (slots > 224 || /location\s*=\s*[4-9]/.test(source)) refused.add(program);

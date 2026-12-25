@@ -204,20 +204,32 @@ const serve = (now, start) => {
   return next;
 };
 
+/** Sewing starts while the programs still compile: asking for somebody orders them. */
+const sewAhead = () => {
+  for (const life of moving) known(life.character);
+};
+
+/** Whether somebody still has to wait for a turn, or the chip is not done. */
+const waits = (isReady) => due.length > drawing.size || !isReady || busy();
+/** The page gets as long as the pictures took. */
+const yieldAfter = (start) => {
+  const done = performance.now();
+  free = done + Math.min(PAUSE, done - start);
+};
+
 function frame(now) {
   running = false;
   if (hidden() || !able()) return;
   const start = performance.now();
   // Asked first and always, so that what it cost before a pause is not taken for a frame.
   const isReady = ready();
+  if (!isReady) sewAhead();
   measure(now);
   const rest = pauseOrGoOn(now);
   let next = gather(now, paused, types(now));
   if (isReady && due.length) next = Math.min(next, serve(now, start));
-  const waits = due.length > drawing.size || !isReady || busy();
-  const done = performance.now();
-  if (!quick()) free = done + Math.min(PAUSE, done - start);
-  sleep(now, waits ? now : next, rest);
+  if (!quick()) yieldAfter(start);
+  sleep(now, waits(isReady) ? now : next, rest);
 }
 /** Goes on with the next frame, after a nap, or once somebody stirs. */
 const sleep = (now, next, rest) => {

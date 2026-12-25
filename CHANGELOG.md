@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+Avatars take about a tenth of the work of the graphics chip they took, and never get in the way of the page.
+
 ### Added
 
 - An avatar that comes back to the page, for example when somebody goes back to a list, shows its last picture at once instead of an empty place. A new one borrows the picture of another one like it until it has its own.
@@ -11,6 +15,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Changed
 
+- The toys are drawn as triangles instead of being searched for along every pixel's line of sight. It is the same fur, felt, wool and knit in the same light, for a fraction of the work of the graphics chip.
+- Every character is sewn in the background and shared by everybody who looks like that for as long as the page lives. A light net comes first, so that there is a picture soon; a finer one for the size of the picture takes its place moments later.
+- The sewing is done by up to two workers made from a `blob:` address. A page whose security policy has no `worker-src blob:` needs no change: there the page sews by itself, a little at a time.
+- The size budget is 104 kB gzipped, up from 68: what sews the characters and what keeps the pace now come with the package.
 - Movement always runs at real speed. Late frames used to be played late, so that everything on a slow device was in slow motion; now the same movement is at the same place at the same time at 60, 20 or 5 pictures a second. After a long gap an avatar is where it would have been, and nothing plays late.
 - The page goes first. While somebody scrolls, drags or taps something open, avatars hold still and go on softly afterwards; while somebody types they move at a low rate. In a part of the page that is closed or faded out they rest.
 - How much avatars take follows the time of the graphics chip and of the page's own thread, not only the time between frames. Under pressure there are fewer pictures of who only breathes, then simpler pictures, then fewer of everything, then small idle ones stand still. Phones start in the middle and earn more.
@@ -166,7 +174,8 @@ First public release, published to npm as `agent-avatar`.
 
 - `<agent-avatar>` web component with Mochi, Byte, Orbit, Teddy, Pip and Kero, each with four states.
 
-[Unreleased]: https://github.com/zeeli-dev/agent-avatar/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/zeeli-dev/agent-avatar/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.8.2...v0.9.0
 [0.7.0]: https://github.com/zeeli-dev/agent-avatar/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/zeeli-dev/agent-avatar/releases/tag/v0.6.0

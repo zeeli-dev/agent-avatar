@@ -73,26 +73,9 @@ const mirror = (p) => ({
   mirrored: true,
 });
 
+/** What one character may have at most. */
 export const MOST_PARTS = 40;
 export const MOST_COLORS = 10;
 
 /** Every part there is, the mirrored ones too. */
 export const spread = (parts) => parts.flat(3).flatMap((p) => (p.pair ? [p, mirror(p)] : [p]));
-
-/** Packs a character's parts into the numbers the shaders read. `inks` lists its colours in order. */
-export const pack = (parts) => {
-  const all = spread(parts);
-  if (all.length > MOST_PARTS) throw new Error(`${all.length} parts, at most ${MOST_PARTS}`);
-  const inks = ['c', 'd'];
-  const [at, size, spin, more] = [0, 1, 2, 3].map(() => new Float32Array(MOST_PARTS * 4));
-  for (const [i, p] of all.entries()) {
-    let ink = inks.indexOf(p.c);
-    if (ink < 0) ink = inks.push(p.c) - 1;
-    at.set([...p.at, p.type], i * 4);
-    size.set([...p.size, p.extra], i * 4);
-    spin.set(p.type === TYPES.limb ? [p.end, 0, 0, 1] : quaternion(p.spin), i * 4);
-    more.set([p.k, p.fur, ink + 16 * MATERIALS.indexOf(p.mat), p.op], i * 4);
-  }
-  if (inks.length > MOST_COLORS) throw new Error(`${inks.length} colours, at most ${MOST_COLORS}`);
-  return { count: all.length, at, size, spin, more, inks };
-};
