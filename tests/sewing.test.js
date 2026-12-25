@@ -10,8 +10,8 @@ import { order, pattern } from '../src/plush/sewing.js';
 const KNOT = 40;
 const LIMB = 26;
 const BODY = 8;
-// Triangles at most, for a picture of a small avatar, a bigger one and a big one.
-const TRIANGLES = [2_800, 6_000, 19_000];
+// Triangles at most, for a picture of a small avatar, bigger ones and a big one.
+const TRIANGLES = [2_800, 6_000, 8_000];
 const sew = mesher();
 
 const sewn = (character, care) => {

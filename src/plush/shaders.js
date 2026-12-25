@@ -5,7 +5,7 @@
 // Nobody is sewn again to move. Every knot of the net knows where it was sewn, and `bent` and `swung` say where that
 // is now that the toy bends, sinks, gets poked or swings its limbs. Hair, seams and face are drawn where they were
 // sewn, so they go along with the skin. motion.js makes the numbers.
-import { MOST_COLORS } from './shapes.js';
+import { MOST_COLORS, MOST_PARTS } from './shapes.js';
 
 /** How far the camera looks down, in radians. */
 export const TILT = 0.16;
@@ -117,21 +117,19 @@ layout(location=0) in vec4 aAt;    // where it was sewn, and how long the hair i
 layout(location=1) in vec4 aWay;   // which way is out, and how dark the seams make it
 layout(location=2) in vec4 aLampA; // what the lamp reaches from eight sides
 layout(location=3) in vec4 aLampB;
-layout(location=4) in uvec4 aStuff;// what is on both sides of the nearest seam: ink and 16 times the material; the
-                                   // limb; and how much of the hair the net is put over
-layout(location=5) in vec4 aSeam;  // how far to that seam, how ragged it is, how much of the limb's swing it gets,
-                                   // and whether longer hair is right beside it
+layout(location=4) in uvec4 aParts;// the parts that can be seen on this triangle, counted from 1
+layout(location=5) in uvec4 aKnot; // the limb, how much of the hair the net is put over, how much of the limb's swing
+                                   // it gets, and whether longer hair is right beside it
 layout(location=6) in vec4 aRoundA;// how round it is, going eight ways from here
 layout(location=7) in vec4 aRoundB;
 uniform float uLayer;              // 1 for the net over the hair, 0 for the skin under it
 out vec3 vAt,vWay,vSight;          // as it was sewn: where, which way is out, where the camera is
-out float vDeep;                   // whether longer hair is right beside it
 out vec4 vLight;                   // how light it is, the light from behind, the edge, how long the hair is
-out vec4 vSeam;                    // how far to the seam, how ragged it is, how far out the net is
-flat out ivec2 vStuff;
+out vec3 vOver;                    // how far out the net is, how round it is there, whether longer hair is right beside it
+flat out uvec4 vParts;
 // The coat keeps away from the eyes.
 float eyeNear(vec3 p){
-  if(p.z<0.||aStuff.z<8u)return 0.;
+  if(p.z<0.||aKnot.x<8u)return 0.;
   vec2 e=(p.xy-uEyes.xy)*uKeep.xy;if(uLook.w<.5)e.x=abs(e.x)-uEyes.z;
   return smoothstep(1.7,1.1,length(e/(uEyes.w*uLids.w*(uLook.z>.5?vec2(10.5,11.):vec2(6.8,8.3)))));}
 // Something that is known for eight ways around, for a way in between.
@@ -139,7 +137,7 @@ float eighth(float angle){return fract(angle/6.28318531+1.)*8.;}
 float between(vec4 a,vec4 b,float side){
   int one=int(side)&7,two=(one+1)&7;return mix(one<4?a[one]:b[one-4],two<4?a[two]:b[two-4],fract(side));}
 void main(){
-  vec3 p=aAt.xyz/200.,n=normalize(aWay.xyz),n1,at;float full=aAt.w/200.,by=aSeam.z;int limb=int(aStuff.z);
+  vec3 p=aAt.xyz/200.,n=normalize(aWay.xyz),n1,at;float full=aAt.w/200.,by=float(aKnot.z)/255.;int limb=int(aKnot.x);
   vec3 turn=vec3(0),nod,root,joint;
   if(limb>7){float share;at=bent(p,share);nod=uHead.xyz*share;n1=n;
     if(uMore.w>=0.){ // A dent turns the skin too.
@@ -148,7 +146,7 @@ void main(){
     n1=spun(nod,n1);}
   else{swing(limb,by,turn,nod,root,joint);at=spun(nod,spun(turn,p-root))+joint;n1=spun(nod,spun(turn,n));}
   // The net is put over the hair, and lies on the skin around the eyes.
-  float out_=full>.4?full*float(aStuff.w)/255.*(uFine.x<.5?1.-eyeNear(p):1.)*uLayer:0.;
+  float out_=full>.4?full*float(aKnot.y)/255.*(uFine.x<.5?1.-eyeNear(p):1.)*uLayer:0.;
   at+=n1*out_;
   mat3 room=mat3(uTurn[0].xyz,uTurn[1].xyz,uTurn[2].xyz);
   vec3 here=room*at+uMoved.xyz,nw=room*n1,eye=VIEW*vec3(0,0,uAway.x)+vec3(60,60,0),dir=normalize(here-eye);
@@ -170,13 +168,44 @@ void main(){
   // Round as it is the way the eye goes.
   vec3 u=normalize(cross(abs(n.y)<.9?vec3(0,1,0):vec3(1,0,0),n)),v=cross(n,u);
   float goes=eighth(atan(-dot(vSight,v),-dot(vSight,u))),round_=between(aRoundA,aRoundB,goes);
-  vLight=vec4(lit,back,rim,full);vAt=p;vWay=n;vSeam=vec4(aSeam.x*6.,aSeam.y*2.4,out_,round_);
-  vStuff=ivec2(aStuff.xy);
-  vDeep=aSeam.w;}`;
+  vLight=vec4(lit,back,rim,full);vAt=p;vWay=n;vOver=vec3(out_,round_,float(aKnot.w)/255.);
+  vParts=aParts;}`;
 
-const PAINT = `${HEAD}${PICTURE}
+/** Lists of the parts of a character: place and shape, size, turn, and what it is made of. */
+export const LISTS = 4;
+// How far a point is from a part, the same as in mesh.js.
+const PARTS = `layout(std140) uniform Parts{vec4 uAt[${MOST_PARTS}],uSize[${MOST_PARTS}],uSpin[${MOST_PARTS}],uStuff[${MOST_PARTS}];};
+vec3 unspin(vec4 q,vec3 v){vec3 u=-q.xyz;return v+2.*cross(u,cross(u,v)+q.w*v);}
+float limb(vec3 p,vec3 a,vec3 b,float r1,float r2){
+  vec3 ba=b-a;float l2=dot(ba,ba),rr=r1-r2,a2=l2-rr*rr,il2=1./l2;vec3 pa=p-a;float y=dot(pa,ba),z=y-l2;
+  vec3 xx=pa*l2-ba*y;float x2=dot(xx,xx),y2=y*y*l2,z2=z*z*l2,k=sign(rr)*rr*rr*x2;
+  if(sign(z)*a2*z2>k)return sqrt(x2+z2)*il2-r2;
+  if(sign(y)*a2*y2<k)return sqrt(x2+y2)*il2-r1;
+  return(sqrt(x2*a2*il2)+y*rr)*il2-r1;}
+float heart(vec2 p){p.x=abs(p.x);
+  if(p.y+p.x>1.)return length(p-vec2(.25,.75))-.35355;
+  vec2 a=p-vec2(0,1),b=p-.5*max(p.x+p.y,0.);
+  return sqrt(min(dot(a,a),dot(b,b)))*sign(p.x-p.y);}
+float drum(vec3 p,float h,float r1,float r2){
+  vec2 q=vec2(length(p.xz),p.y),k1=vec2(r2,h),k2=vec2(r2-r1,2.*h),ca=vec2(q.x-min(q.x,(q.y<0.)?r1:r2),abs(q.y)-h),
+  cb=q-k1+k2*clamp(dot(k1-q,k2)/dot(k2,k2),0.,1.);
+  return((cb.x<0.&&ca.y<0.)?-1.:1.)*sqrt(min(dot(ca,ca),dot(cb,cb)));}
+float part(int i,vec3 p){
+  vec4 at=uAt[i],s=uSize[i];int t=int(at.w);
+  if(t==1)return limb(p,at.xyz,s.xyz,s.w,uSpin[i].x);
+  p=unspin(uSpin[i],p-at.xyz);
+  if(t==0){float a=length(p/s.xyz),b=length(p/(s.xyz*s.xyz));return a*(a-1.)/max(b,1e-4);}
+  if(t==2){vec3 q=abs(p)-s.xyz+s.w;return length(max(q,0.))+min(max(q.x,max(q.y,q.z)),0.)-s.w;}
+  if(t==3)return length(vec2(length(p.xy)-s.x,p.z))-s.y;
+  if(t==4){float r=s.x*(1.-s.w*(.5-.5*cos(atan(p.x,-p.y)*s.z)));vec2 q=vec2(length(p.xy)/r,p.z/s.y);
+    float a=length(q),b=length(q/vec2(r,s.y));return a*(a-1.)/max(b,1e-4)*.8;}
+  if(t==5){float d=heart(vec2(p.x,-p.y)/(s.x*1.62)+vec2(0,.55))*s.x*1.62;return length(vec2(max(d+s.y,0.),p.z))+min(d+s.y,0.)*.6-s.y;}
+  return drum(p,s.z-s.w,s.x-s.w,s.y-s.w)-s.w;}
+`;
+
+const PAINT = `${HEAD}${PICTURE}${PARTS}
 uniform sampler3D uNoise;
-in vec3 vAt,vWay,vSight;in float vDeep;in vec4 vLight;in vec4 vSeam;flat in ivec2 vStuff;
+in vec3 vAt,vWay,vSight,vOver;in vec4 vLight;flat in uvec4 vParts;
 layout(location=0) out vec4 o;
 const vec3 KEY=normalize(vec3(-.58,-.74,.5));
 
@@ -214,13 +243,26 @@ vec3 ramp(int i,float v){
   return v<.0?c*max(1.+v,.0):v<.5?mix(c,b,v*2.):mix(b,a,min(v*2.-1.,1.12));}
 // Locks of hair, for pictures too small for hairs. Aslant, or they stand in rows.
 float lockAt(vec3 p,float full){return texture(uNoise,p*mat3(.8,.36,.48,-.6,.48,.64,0,-.8,.6)/(uMore.z*(full>5.?26.:18.)),-1.5).r;}
-// Which side of a seam this is: the ink, and how much of the other one shows through right on the edge.
-int ink,ink2,mat;float ink2By;
-void stuffAt(vec3 root){
-  int a=vStuff.x,b=vStuff.y;ink2By=0.;
-  if(a!=b){float e=vSeam.x+(vSeam.y>.01?(texture(uNoise,root*.05).g-.5)*-vSeam.y:0.),soft=fwidth(vSeam.x)*.6+1e-4;
-    if(e<0.){int c=a;a=b;b=c;}ink2=b%16;ink2By=.5*smoothstep(soft,0.,abs(e));}
-  ink=a%16;mat=a/16;}
+// Which of the parts that can be seen around here is seen right here, as mesh.js finds it out: a part covers what came
+// before it wherever it is nearer, paint wherever it reaches. Every one of them gets the distance to the edge of the
+// patch of its stuff. So the ink, and how much of another one shows through right on the edge.
+int ink,ink2,mat;float ink2By,own;
+void stuffAt(vec3 root,vec3 tip,float high){
+  vec4 about=uStuff[int(vParts.x)-1];ink=int(about.x)%16;mat=int(about.x)/16;ink2By=0.;own=about.z;if(vParts.y==0u)return;
+  vec4 score=vec4(-12),stuff=vec4(-1,-2,-3,-4);vec4 ragged=vec4(0),furs=vec4(0);float best=24.;
+  for(int i=0;i<4&&vParts[i]>0u;i++){
+    int k=int(vParts[i])-1;about=uStuff[k];float won;stuff[i]=about.x;ragged[i]=about.w;furs[i]=about.z;
+    if(about.y>.5)won=.3+high*.1-part(k,root);
+    else{float e=part(k,tip);e+=6.*max(e-about.z-.3,0.);won=(best-e)*.5+max(about.z*.25,.5)*min(high,1.);best=min(best,e);}
+    won=clamp(won,-12.,12.);bvec4 own=equal(stuff,vec4(about.x));
+    score=mix(min(score,vec4(-won)),max(score,vec4(won)),own);}
+  int a=0,b=-1;for(int i=1;i<4;i++)if(stuff[i]>=0.&&score[i]>score[a])a=i;
+  for(int i=0;i<4;i++)if(stuff[i]>=0.&&stuff[i]!=stuff[a]&&(b<0||score[i]>score[b]))b=i;
+  if(b<0)return;
+  // Ragged the same way from both sides.
+  float e=(score[a]-score[b])*.5,edge=ragged[max(a,b)];if(edge>0.)e+=(a<b?-edge:edge)*(texture(uNoise,root*.05).g-.5);
+  if(e<0.){int c=a;a=b;b=c;}
+  own=furs[a];ink=int(stuff[a])%16;mat=int(stuff[a])/16;ink2=int(stuff[b])%16;ink2By=.5*smoothstep(uMore.x*.6,0.,abs(e));}
 vec3 inkAt(float v){vec3 c=ramp(ink,v);return ink2By>0.?mix(c,ramp(ink2,v),ink2By):c;}
 vec3 cheeks(vec3 c,vec3 p,float v,float front){
   if(p.z<0.||vWay.z<0.||uCheek.w<=0.)return c;
@@ -263,16 +305,16 @@ vec3 lines(vec3 c,vec2 q,float lit,float px){
     float f=max(abs(m.x)*1.5+m.y*.62-2.6,-m.y);c=mix(c,vec3(1.,.99,.96)*mix(.8,1.,lit),smoothstep(px,-px,f*.6));}
   return c;}
 void main(){
-  float px=uMore.x,lit=vLight.x,back=vLight.y,rim=vLight.z,full=vLight.w,high=vSeam.z,calm=smoothstep(.4,1.15,px);
+  float px=uMore.x,lit=vLight.x,back=vLight.y,rim=vLight.z,full=vLight.w,high=vOver.x,calm=smoothstep(.4,1.15,px);
   vec3 n=normalize(vWay),sight=normalize(vSight);
   // From here the eye looks down through the hair, and the skin under it is part of a ball, wide from its middle.
   // The way ends at the skin, or past something round where it comes out of the hair again. Where the skin rises the
   // eye goes down to it soon, however flat it looks along.
-  float wide=2./max(vSeam.w*vSeam.w,.006),up=wide+high,steep=max(dot(n,sight),.04+.36*max(vDeep,1.-smoothstep(0.,.12,vSeam.w))),fall=steep*up,open_=fall*fall-high*(up+wide);
+  float wide=2./max(vOver.y*vOver.y,.006),up=wide+high,steep=max(dot(n,sight),.04+.36*max(vOver.z,1.-smoothstep(0.,.12,vOver.y))),fall=steep*up,open_=fall*fall-high*(up+wide);
   float way=open_>0.?high*(up+wide)/(fall+sqrt(open_)):2.*fall;
   vec3 from_=n*up,mid=vAt-n*wide,p=from_-sight*min(way,fall);float low=length(p)-wide;p=mid+p-n*low;
   float front=0.,edge=99.,ee=99.,a=0.;vec3 col=vec3(0);bool face=nearFace(p)&&vWay.z>-.1;vec2 q=p.xy;
-  stuffAt(vAt);
+  stuffAt(vAt,vAt+n*high*.94,high*.94);
   if(face){
     ee=eyeEdge(q);
     if(ee<3.){float dome=uLook.z>.5?3.:2.2;vec2 by=sight.xy/max(steep,.25),at=q;
@@ -281,7 +323,8 @@ void main(){
         float e=dome*sqrt(clamp(-ee/(4.*uEyes.w),0.,1.));if(e>=h){q=at+by*min(e,h+dome*.25);ee=eyeEdge(q);break;}}}
     edge=min(min(ee,brow(q)-1.3),min(mouthLine(q)-1.3,uMouth.w>.05?mouthHole(q):99.));
     front=1.-smoothstep(full*.09,2.6+full*.27,edge);if(edge<.4)front=1.;}
-  float reach=full*(1.-front);
+  // Between short hair and long the net rises over the short one: down there it is as short as ever.
+  float reach=min(full,own*1.3+.4)*(1.-front);
   if((uFine.x<.5||high<.01)&&full>.4&&front<1.){
     // Smaller than a pixel a hair is only a colour: the coat is one soft skin of locks, uneven where it ends.
     float lock=lockAt(p,full);a=smoothstep(-.04,.16,.27+.75*lock-low/full);if(a<.04)discard;
@@ -298,15 +341,18 @@ void main(){
         bool long_=min(way,fall)*sqrt(1.-steep*steep)>2.5;vec3 curl=vec3(0);vec2 now=soft.gb,then=now;float next=-1.;
         
         float spread=16.*(mat==1?uMore.z*1.9:mat==2?uMore.z*.8:uMore.z);
-        float many=uFine.y,step_=max((way-from)/many,clamp(full*.085,.16,.55)*uFine.z*(1.+.6*(1.-steep))),v=0.,thick=step_*(mat==1?3.4:3.);
-        float s=from+.2*step_+.35*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-        for(float i=0.;i<many&&s<way&&a<.96;i++,s+=step_){
+        float many=uFine.y,step_=clamp(full*.085,.16,.55)*uFine.z*(1.+.6*(1.-steep)),v=0.;
+        // On a long way the steps grow: most is seen where it begins.
+        float grows=max((way-from)/(step_*many)-1.,0.)*2./many;
+        float s=from-.8*step_+.35*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        for(float i=0.;i<many&&s<way&&a<.96;i++){
+          float long1=step_*(1.+grows*i),thick=long1*(mat==1?3.4:3.);s+=long1;if(s>way)break;
           vec3 at=from_-sight*s;float far=length(at);
           if(long_&&s>next){now=then;next=s+2.;vec3 on=from_-sight*next;then=textureLod(uNoise,(mid+on-n*(length(on)-wide))*size,0.).gb;}
           vec2 tufts=long_?mix(then,now,(next-s)*.5):soft.gb+softer.gb*s;float tuft=tufts.x,hh=max(far-wide,0.)/(reach*mix(.62,1.,smoothstep(.25,.75,tuft)));if(hh>1.)continue;
-          vec3 down=vec3(0,.55,0)+uTrail.xyz+vec3(tufts-.5,0.)*2.4,lay=(down-n*dot(down,n))*full*(mat==1?.25:.42);
+          vec3 out_=at/far,down=vec3(0,.55,0)+uTrail.xyz+vec3(tufts-.5,0.)*2.4,lay=(down-out_*dot(down,out_))*full*(mat==1?.25:.42);
           if(mat==1)curl=curls(mid+at);
-          vec4 hair=textureLod(uNoise,(mid+at-n*(far-wide)+curl-lay*hh*hh)/spread,0.);
+          vec4 hair=textureLod(uNoise,(mid+out_*wide+curl-lay*hh*hh)/spread,0.);
           float thin=mix(.22,.80,hh),dens=smoothstep(thin-.11,thin+.18,hair.r);
           if(mat==2)dens=max(dens,.3*(1.-hh));
           // Tips let light through, so the outline stays soft.

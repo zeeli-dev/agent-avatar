@@ -2,6 +2,7 @@
 import { mesher } from './mesh.js';
 import { rigFor } from './rig.js';
 import { shapesOf } from './shade.js';
+import { LISTS } from './shaders.js';
 import { MATERIALS, MOST_COLORS, MOST_PARTS, quaternion, spread, TYPES } from './shapes.js';
 
 /** A character as rows of numbers, for `mesher`. */
@@ -33,6 +34,19 @@ export const pattern = (character, cell, care) => {
   if (inks.length > MOST_COLORS) throw new Error(`${inks.length} colours, at most ${MOST_COLORS}`);
   const joints = limbs.map(({ slot, root, way, long, soft }) => ({ slot, root, way, long, soft }));
   return { parts, limbs: joints, cell, care, stuffs, inks };
+};
+
+/** What the shaders ask about the parts of a pattern: LISTS lists of four numbers for each. */
+const listsOf = ({ parts, stuffs }, ragged) => {
+  const all = new Float32Array(LISTS * MOST_PARTS * 4);
+  for (const [i, row] of parts.entries()) {
+    const [type, x, y, z, sx, sy, sz, extra, end, qx, qy, qz, qw, , fur, stuff, op] = row;
+    all.set([x, y, z, type], i * 4);
+    all.set([sx, sy, sz, extra], (MOST_PARTS + i) * 4);
+    all.set(type === TYPES.limb ? [end, 0, 0, 0] : [qx, qy, qz, qw], (MOST_PARTS * 2 + i) * 4);
+    all.set([stuffs[stuff], op === 2 ? 1 : 0, fur, ragged[i]], (MOST_PARTS * 3 + i) * 4);
+  }
+  return all;
 };
 
 // Sewing takes 10 to 50 milliseconds, on a phone several times that. So helpers do it beside the page, where the browser
@@ -100,7 +114,11 @@ export const order = (character, cell, care, done) => {
           dismiss();
           helpers = undefined;
         }, IDLE);
-      done({ knots: net, order, many, inks, shapes: shapesOf(parts) });
+      const lists = listsOf(
+        rows,
+        parts.map(({ rough }) => rough),
+      );
+      done({ knots: net, order, many, lists, inks, shapes: shapesOf(parts) });
     },
   };
   orders.set(id, one);

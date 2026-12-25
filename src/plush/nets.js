@@ -8,7 +8,8 @@ import { spread, TYPES } from './shapes.js';
 export const GRADES = [
   { upTo: 96, cell: 4, loose: 4, rough: 8 },
   { upTo: 150, cell: 2.6, loose: 1.5, rough: 5.2 },
-  { upTo: Infinity, cell: 1.9, loose: 0.45, rough: 2 },
+  { upTo: 300, cell: 1.9, loose: 1.2, rough: 3.9 },
+  { upTo: Infinity, cell: 1.9, loose: 0.7, rough: 2 },
 ];
 const gradeOf = (size) => GRADES.findIndex(({ upTo }) => size < upTo || upTo === Infinity);
 const thinOf = ({ type, size, extra, end }) => {
@@ -23,7 +24,7 @@ export const cellFor = ({ parts }, { cell }) => {
 
 const SLICE = 8; // how long one slice of sewing may take, in milliseconds
 // All of them, in every size. Only a page that makes up characters of its own gets here.
-const KEPT = 240;
+const KEPT = 300;
 
 // What a knot is made of, see mesh.js: how many numbers of which kind, and whether they are parts of one.
 const KNOTS = (gl) => [
@@ -32,7 +33,7 @@ const KNOTS = (gl) => [
   [4, gl.UNSIGNED_BYTE, true],
   [4, gl.UNSIGNED_BYTE, true],
   [4, gl.UNSIGNED_BYTE],
-  [4, gl.BYTE, true],
+  [4, gl.UNSIGNED_BYTE],
   [4, gl.UNSIGNED_BYTE, true],
   [4, gl.UNSIGNED_BYTE, true],
 ];
@@ -60,6 +61,9 @@ export const netOf = (gl, knots, order) => {
   return { net, buffers };
 };
 
+/** Hands over what the parts are like, which decides at every pixel near a seam whose side it is on. */
+export const partsOf = (gl, lists) => buffer(gl, gl.UNIFORM_BUFFER, lists);
+
 /** The floor, so many squares each way. Its knots are only numbers: the program knows where they are. */
 export const floorOf = (gl, across) => {
   const squares = Array.from({ length: across * across }, (_, i) => i + Math.floor(i / across));
@@ -83,15 +87,23 @@ export const wardrobe = (gl) => {
   const nameOf = (character, grade) => `${character.name} ${grade}`;
 
   const forget = (name) => {
-    const { net, buffers } = sewn.get(name);
+    const { net, buffers, parts } = sewn.get(name);
+    gl.deleteBuffer(parts);
     gl.deleteVertexArray(net);
     for (const one of buffers) gl.deleteBuffer(one);
     sewn.delete(name);
   };
-  const keep = (name, { knots, order, many, inks, shapes }) => {
+  const keep = (name, { knots, order, many, lists, inks, shapes }) => {
     orders.delete(name);
     if (sewn.has(name)) return;
-    sewn.set(name, { ...netOf(gl, knots, order), many, under: order.length - 2 * many, inks, shapes });
+    sewn.set(name, {
+      ...netOf(gl, knots, order),
+      many,
+      under: order.length - 2 * many,
+      parts: partsOf(gl, lists),
+      inks,
+      shapes,
+    });
     if (sewn.size > KEPT) forget(sewn.keys().next().value);
   };
   const ask = (character, grade) => {
@@ -130,7 +142,7 @@ export const wardrobe = (gl) => {
   /** Somebody's net. Without the right one there may be a finer or a lighter one; else it is sewn at once. */
   const get = (character, size) => {
     const grade = gradeOf(size);
-    const there = [grade, 2, 1, 0].find((one) => sewn.has(nameOf(character, one)));
+    const there = [grade, 3, 2, 1, 0].find((one) => sewn.has(nameOf(character, one)));
     if (there === undefined) goOn(ask(character, grade), Infinity);
     else if (there !== grade) ask(character, grade);
     const name = nameOf(character, there ?? grade);

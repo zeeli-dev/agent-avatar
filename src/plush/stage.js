@@ -3,10 +3,11 @@
 
 import { COLORS, rgb } from '../core/colors.js';
 import { clockOf } from './clock.js';
-import { floorOf, netOf, wardrobe } from './nets.js';
+import { floorOf, netOf, partsOf, wardrobe } from './nets.js';
 import { getHelp } from './sewing.js';
 import { standsAt } from './shade.js';
-import { DARK, FLOOR, NET, NOISE, NOISE_SIZE, NUMBERS, TOY, VERTEX } from './shaders.js';
+import { DARK, FLOOR, LISTS, NET, NOISE, NOISE_SIZE, NUMBERS, TOY, VERTEX } from './shaders.js';
+import { MOST_PARTS } from './shapes.js';
 
 /** The picture is this much wider than the avatar's box, so there is room to hop and to throw up arms. */
 export const ROOM = 1.44;
@@ -138,7 +139,9 @@ const collect = () => {
   for (const { program } of [dark, toy])
     gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'Picture'), 0);
   // A program is only really made when it draws for the first time, so each draws nothing once.
-  const nothing = { net: netOf(gl, new Uint8Array(120), new Uint16Array([0, 1, 2])).net, many: 3, under: 0 };
+  gl.uniformBlockBinding(toy.program, gl.getUniformBlockIndex(toy.program, 'Parts'), 1);
+  const parts = partsOf(gl, new Float32Array(LISTS * MOST_PARTS * 4));
+  const nothing = { parts, net: netOf(gl, new Uint8Array(120), new Uint16Array([0, 1, 2])).net, many: 3, under: 0 };
   const try_ = (draws) => () => {
     gl.bindBuffer(gl.UNIFORM_BUFFER, shared);
     gl.bufferData(gl.UNIFORM_BUFFER, aligned, gl.STREAM_DRAW);
@@ -312,9 +315,10 @@ const drawFloor = ({ net, across, many }) => {
   gl.bindVertexArray(net);
   gl.drawElements(gl.TRIANGLES, many, gl.UNSIGNED_SHORT, 0);
 };
-const drawToy = ({ net, many, under }, turned) => {
+const drawToy = ({ net, many, under, parts }, turned) => {
   for (const what of [gl.DEPTH_TEST, gl.SAMPLE_ALPHA_TO_COVERAGE, gl.CULL_FACE]) gl.enable(what);
   gl.useProgram(programs.toy.program);
+  gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, parts);
   gl.bindVertexArray(net);
   // Hair is seen through, so what is behind comes first: the net is there twice, once in each order.
   gl.uniform1f(programs.toy.layer, 1);
