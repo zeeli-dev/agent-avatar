@@ -113,7 +113,7 @@ const prepare = () => {
   clock = clockOf(gl);
   beside = gl.getExtension('KHR_parallel_shader_compile');
   floors = [16, 40].map((across) => floorOf(gl, across));
-  nets = wardrobe(gl);
+  nets = wardrobe(gl, sharpen);
   shared = gl.createBuffer();
   const step = gl.getParameter(gl.UNIFORM_BUFFER_OFFSET_ALIGNMENT);
   aligned = Math.ceil((LINES * 16) / step) * step;
@@ -152,9 +152,21 @@ const collect = () => {
   firsts = [makeNoise, try_(() => drawFloor(floors[0])), try_(() => drawToy(nothing, false))];
 };
 
+// Whoever was drawn from a light net is drawn anew once there is a finer one; those that come together, together.
+const SHORT = 60;
+let sharpens = false;
+const sharpen = () => {
+  if (sharpens) return;
+  sharpens = true;
+  setTimeout(() => {
+    sharpens = false;
+    for (const again of onBack) again();
+  }, SHORT);
+};
+
 const onBack = new Set();
 const onGone = new Set();
-/** Called when the graphics chip came back and every picture has to be drawn again. */
+/** Called when every picture has to be drawn again: the graphics chip came back, or there are finer nets. */
 export const whenBack = (again) => onBack.add(again);
 
 /** Called when this graphics chip cannot draw them after all. */
@@ -190,6 +202,8 @@ export const spent = () => (gl ? clock.spent() : undefined);
 export const ready = () => {
   if (!able() || busy() || gl.isContextLost()) return false;
   if (!programs && !making) compile();
+  // The helpers can sew while the programs compile.
+  if (making || firsts.length) nets.hurry();
   if (making) {
     try {
       collect();
@@ -219,13 +233,10 @@ export const getReady = () => {
 /** Whether there is a graphics chip, so pictures may move. */
 export const quick = () => !slow;
 
-/**
- * Whether somebody is sewn already for pictures so many pixels wide, so that one costs only itself. Whoever is not is
- * sewn as soon as there is time.
- */
-export const known = (character, size = Infinity) => nets.has(character, size);
+/** Whether somebody is sewn already, so that a picture costs only itself. Whoever is not is sewn as soon as there is time. */
+export const known = (character) => nets.has(character);
 /** Gets on with sewing somebody for a few milliseconds. Returns whether that is done. */
-export const meet = (character, size = Infinity) => nets.meet(character, size);
+export const meet = (character) => nets.meet(character);
 
 const blend = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 // Light, main and deep of any colour; the deep one is richer, never just darker.

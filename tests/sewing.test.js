@@ -4,14 +4,14 @@ import { test } from 'node:test';
 import { CHARACTERS } from '../src/characters/index.js';
 import { mesher } from '../src/plush/mesh.js';
 import { cellFor, GRADES } from '../src/plush/nets.js';
-import { order, pattern } from '../src/plush/sewing.js';
+import { pattern } from '../src/plush/sewing.js';
 
 // Bytes of a knot, and what is in there: three short numbers for the place, and the limb.
 const KNOT = 40;
-const LIMB = 26;
+const LIMB = 28;
 const BODY = 8;
-// Triangles at most, for a picture of a small avatar, bigger ones and a big one.
-const TRIANGLES = [2_800, 6_000, 8_000];
+// Triangles at most, from the net of the smallest pictures to that of the biggest.
+const TRIANGLES = [2_800, 6_000, 7_000, 14_000];
 const sew = mesher();
 
 const sewn = (character, care) => {
@@ -22,34 +22,40 @@ const sewn = (character, care) => {
   return { ...step.value, steps };
 };
 
+/** The edges of the body that have no neighbour on their other side, which goes along them the other way. */
+const openEdges = ({ net, order, many }) => {
+  const places = new Int16Array(net);
+  const bytes = new Uint8Array(net);
+  const place = (n) => [0, 1, 2].map((i) => places[(n * KNOT) / 2 + i]).join();
+  const edges = new Map();
+  const along = (a, b) => {
+    if (a === b) return;
+    const [edge, way] = a < b ? [`${a} ${b}`, 1] : [`${b} ${a}`, -1];
+    edges.set(edge, (edges.get(edge) ?? 0) + way);
+  };
+  for (let i = 0; i < many; i += 3) {
+    if (bytes[order[i] * KNOT + LIMB] !== BODY) continue;
+    const [a, b, c] = [place(order[i]), place(order[i + 1]), place(order[i + 2])];
+    along(a, b);
+    along(b, c);
+    along(c, a);
+  }
+  return [...edges.values()].filter((sum) => sum).length;
+};
+
 for (const [grade, care] of GRADES.entries())
   test(`every net for pictures up to ${care.upTo} pixels is whole and light`, () => {
     for (const character of Object.values(CHARACTERS)) {
-      const { net, order, many, steps } = sewn(character, care);
+      const made = sewn(character, care);
+      const { net, order, many, steps } = made;
       const { name } = character;
-      const places = new Int16Array(net);
-      const bytes = new Uint8Array(net);
       const total = net.byteLength / KNOT;
       assert.ok(many / 3 > 200 && many / 3 <= TRIANGLES[grade], `${name}: ${many / 3} triangles`);
       assert.ok(total <= 65_535 && order.every((n) => n < total), `${name}: a knot that is not there`);
       assert.ok(steps > 20, `${name}: sewn in ${steps} steps`);
       // Both orders draw the same triangles.
       assert.deepEqual(order.slice(0, many).sort(), order.slice(many, many * 2).sort(), name);
-      // A closed net has a neighbour at every edge, which goes along it the other way.
-      const place = (n) => [0, 1, 2].map((i) => places[(n * KNOT) / 2 + i]).join();
-      const edges = new Map();
-      for (let i = 0; i < many; i += 3) {
-        if (bytes[order[i] * KNOT + LIMB] !== BODY) continue;
-        const corners = [0, 1, 2].map((j) => place(order[i + j]));
-        for (let j = 0; j < 3; j++) {
-          const [a, b] = [corners[j], corners[(j + 1) % 3]];
-          if (a === b) continue;
-          const [edge, way] = a < b ? [`${a} ${b}`, 1] : [`${b} ${a}`, -1];
-          edges.set(edge, (edges.get(edge) ?? 0) + way);
-        }
-      }
-      const open = [...edges.values()].filter((sum) => sum).length;
-      assert.equal(open, 0, `${name}: ${open} open edges`);
+      assert.equal(openEdges(made), 0, `${name}: open edges`);
     }
   });
 
@@ -68,5 +74,5 @@ test('what sews runs from its text alone, as it does in a worker', () => {
 
 test('a character with too much on it says so', () => {
   const parts = Array.from({ length: 41 }, () => CHARACTERS.mochi.parts[0]);
-  assert.throws(() => order({ ...CHARACTERS.mochi, parts }, 4, { loose: 4, rough: 8 }), /41 parts, at most 40/);
+  assert.throws(() => pattern({ ...CHARACTERS.mochi, parts }), /41 parts, at most 40/);
 });

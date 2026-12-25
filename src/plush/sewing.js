@@ -7,7 +7,7 @@ import { MATERIALS, MOST_COLORS, MOST_PARTS, quaternion, spread, TYPES } from '.
 
 /** A character as rows of numbers, for `mesher`. */
 export const pattern = (character, cell, care) => {
-  const { limbs, of, reach } = rigFor(character);
+  const { limbs, of } = rigFor(character);
   const inks = ['c', 'd'];
   const stuffs = [];
   const parts = spread(character.parts).map((p, i) => {
@@ -15,20 +15,7 @@ export const pattern = (character, cell, care) => {
     const stuff = inks.indexOf(p.c) + 16 * MATERIALS.indexOf(p.mat);
     if (!stuffs.includes(stuff)) stuffs.push(stuff);
     const turn = p.type === TYPES.limb ? [0, 0, 0, 1] : quaternion(p.spin);
-    return [
-      p.type,
-      ...p.at,
-      ...p.size,
-      p.extra,
-      p.end ?? 0,
-      ...turn,
-      p.k,
-      p.fur,
-      stuffs.indexOf(stuff),
-      p.op,
-      of[i],
-      reach[i],
-    ];
+    return [p.type, ...p.at, ...p.size, p.extra, p.end ?? 0, ...turn, p.k, p.fur, stuffs.indexOf(stuff), p.op, of[i]];
   });
   if (parts.length > MOST_PARTS) throw new Error(`${parts.length} parts, at most ${MOST_PARTS}`);
   if (inks.length > MOST_COLORS) throw new Error(`${inks.length} colours, at most ${MOST_COLORS}`);
@@ -55,6 +42,8 @@ const sew = mesher();
 const HELPERS = 2;
 const SILENCE = 3000; // nobody waits longer than this for a helper, in milliseconds
 const IDLE = 10_000; // and without work they go home
+const SLICE = 8; // so long the page sews at most before it does something else
+const PAUSE = 50;
 // `mesher` needs nothing from outside itself, so its text is a whole program.
 const program = () => `const sew=(${mesher})();onmessage=({data:[id,rows]})=>{const work=sew(rows);let step;
 do step=work.next();while(!step.done);postMessage([id,step.value],[step.value.net,step.value.order.buffer])}`;
@@ -69,51 +58,67 @@ const dismiss = () => {
   for (const { worker } of helpers ?? []) worker.terminate();
   helpers = [];
 };
-const hire = () => {
+/** Gives everybody who has nothing to do an order that nobody is at: first the ones somebody waits for. */
+const handOut = () => {
+  for (const helper of helpers ?? []) {
+    if (helper.busy) continue;
+    const [id, one] = nextOf([...orders].filter(([, one]) => !one.taken)) ?? [];
+    if (!one) return;
+    helper.busy = one.taken = true;
+    heard = performance.now();
+    helper.worker.postMessage([id, one.rows]);
+  }
+};
+const helperAt = (url) => {
+  const helper = { worker: new Worker(url), busy: false };
+  helper.worker.onmessage = ({ data: [id, made] }) => {
+    heard = performance.now();
+    helper.busy = false;
+    URL.revokeObjectURL(url);
+    handOut();
+    orders.get(id)?.finish(made);
+  };
+  // A page may forbid them, and says so only afterwards.
+  helper.worker.onerror = (event) => {
+    event.preventDefault();
+    dismiss();
+    sewHere();
+  };
+  return helper;
+};
+/** Gets the helpers in before there is anything to do, because that takes a moment too. */
+export const getHelp = () => {
+  if (helpers) return;
   helpers = [];
   try {
     const url = URL.createObjectURL(new Blob([program()], { type: 'text/javascript' }));
     const many = Math.min(HELPERS, Math.max(1, (navigator.hardwareConcurrency ?? 2) - 1));
-    for (let i = 0; i < many; i++) {
-      const helper = { worker: new Worker(url), busy: 0 };
-      helper.worker.onmessage = ({ data: [id, made] }) => {
-        heard = performance.now();
-        helper.busy--;
-        URL.revokeObjectURL(url);
-        orders.get(id)?.finish(made);
-      };
-      // A page may forbid them, and says so only afterwards.
-      helper.worker.onerror = (event) => {
-        event.preventDefault();
-        dismiss();
-      };
-      helpers.push(helper);
-    }
+    for (let i = 0; i < many; i++) helpers.push(helperAt(url));
   } catch {
     dismiss();
   }
 };
-/** Gets the helpers in before there is anything to do, because that takes a moment too. */
-export const getHelp = () => {
-  if (!helpers) hire();
+const goHome = () => {
+  dismiss();
+  helpers = undefined;
 };
 
-/** Orders the net of a character. `done` gets it, now or later: from a helper, or from `goOn`. */
-export const order = (character, cell, care, done) => {
+/**
+ * Orders the net of a character. `done` gets it, now or later: from a helper, or from `goOn`. Whoever is `urgent` has
+ * no net at all yet, the others only a lighter one.
+ */
+export const order = (character, cell, care, { urgent, done }) => {
   getHelp();
   clearTimeout(home);
   const { inks, ...rows } = pattern(character, cell, care);
   const id = ++ids;
   const one = {
     rows,
+    urgent,
     since: performance.now(),
     finish: ({ net, order, many, parts }) => {
-      orders.delete(id);
-      if (!orders.size && helpers.length)
-        home = setTimeout(() => {
-          dismiss();
-          helpers = undefined;
-        }, IDLE);
+      if (!orders.delete(id)) return;
+      if (!orders.size && helpers.length) home = setTimeout(goHome, IDLE);
       const lists = listsOf(
         rows,
         parts.map(({ rough }) => rough),
@@ -122,23 +127,41 @@ export const order = (character, cell, care, done) => {
     },
   };
   orders.set(id, one);
-  const [helper] = [...helpers].sort((a, b) => a.busy - b.busy);
-  if (helper) {
-    helper.busy++;
-    helper.worker.postMessage([id, rows]);
-  }
+  handOut();
+  if (!helpers.length) sewHere();
   return one;
 };
 /** Sews an order here on the page for so many milliseconds, unless a helper is at it and there is time. */
 export const goOn = (one, long) => {
   const now = performance.now();
-  if (helpers.length && long < Infinity) {
+  if (helpers?.length && long < Infinity) {
     if (now - Math.max(heard, one.since) < SILENCE) return;
     dismiss();
+    sewHere();
   }
   one.steps ??= sew(one.rows);
   let step;
   do step = one.steps.next();
   while (!step.done && performance.now() - now < long);
   if (step.done) one.finish(step.value);
+};
+
+/** Who comes next: somebody who has no net at all, then whoever could have a finer one. */
+const nextOf = (all) => all.find(([, { urgent }]) => urgent) ?? all[0];
+
+// Without helpers the page sews whenever it has nothing better to do; it has while somebody scrolls.
+const rest = (then) =>
+  typeof requestIdleCallback === 'function'
+    ? requestIdleCallback((free) => then(free.timeRemaining()))
+    : setTimeout(then, PAUSE, SLICE / 2);
+let here = false; // whether that is so already
+const sewHere = () => {
+  if (here || !orders.size) return;
+  here = true;
+  rest((free) => {
+    here = false;
+    const [, one] = nextOf([...orders]) ?? [];
+    if (one && free > 1) goOn(one, Math.min(free, SLICE));
+    sewHere();
+  });
 };

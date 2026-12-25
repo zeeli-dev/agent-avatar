@@ -112,6 +112,14 @@ export const mesher = () => {
     return drum(x, y, z, p.sz - p.extra, p.sx - p.extra, p.sy - p.extra) - p.extra;
   };
 
+  // How a part melts into what came before it, or is cut out of that, with a soft edge `k` wide.
+  const cutOut = (d, e, k) => {
+    const h = clamp(0.5 - (0.5 * (d + e)) / k, 0, 1);
+    return d + ((-e - d) * h + k * h * (1 - h));
+  };
+  const share = (d, e, k) => clamp(0.5 + (0.5 * (d - e)) / k, 0, 1);
+  const melted = (d, e, k, h) => d + ((e - d) * h - k * h * (1 - h));
+
   /** All the parts of a list melted into each other, one after the other. */
   const field = (list, x, y, z) => {
     let d = 60;
@@ -119,13 +127,7 @@ export const mesher = () => {
       const p = list[i];
       if (p.op === 2) continue;
       const e = away(p, x, y, z);
-      if (p.op) {
-        const h = clamp(0.5 - (0.5 * (d + e)) / p.k, 0, 1);
-        d += (-e - d) * h + p.k * h * (1 - h);
-      } else {
-        const h = clamp(0.5 + (0.5 * (d - e)) / p.k, 0, 1);
-        d += (e - d) * h - p.k * h * (1 - h);
-      }
+      d = p.op ? cutOut(d, e, p.k) : melted(d, e, p.k, share(d, e, p.k));
     }
     return d;
   };
@@ -284,6 +286,11 @@ export const mesher = () => {
 
   // --- What it is made of ---
 
+  /** A stuff has won by so much, and all the others have lost by as much. */
+  const claim = (scores, stuff, won) => {
+    for (let s = 0; s < scores.length; s++) if (s !== stuff && scores[s] > -won) scores[s] = -won;
+    if (won > scores[stuff]) scores[stuff] = won;
+  };
   /**
    * What wins at a point, and by how much: every stuff gets the distance to the edge of its own patch, more than
    * nothing inside. A part covers what came before it wherever it is nearer, paint wherever it reaches. Hair hides what
@@ -293,26 +300,22 @@ export const mesher = () => {
   const stuffsAt = (all, x, y, z, way, high, scores, close) => {
     scores.fill(-12);
     close.fill(-12);
+    const [u, v, w] = [x + way[0] * high, y + way[1] * high, z + way[2] * high];
     let best = 24;
-    const u = x + way[0] * high;
-    const v = y + way[1] * high;
-    const w = z + way[2] * high;
     for (const p of all) {
       if (p.op === 1) continue;
-      let won = 0;
-      if (p.op) won = 0.3 + high * 0.1 - away(p, x, y, z);
-      else {
-        let e = away(p, u, v, w);
-        e += 6 * Math.max(e - p.fur - 0.3, 0);
-        const more = Math.max(p.fur * 0.25, 0.5) * Math.min(high, 1);
-        won = (best - e) / 2 + more;
-        best = Math.min(best, e);
-        close[p.index] = more - e / 2;
+      if (p.op) {
+        const won = clamp(0.3 + high * 0.1 - away(p, x, y, z), -12, 12);
+        close[p.index] = won;
+        claim(scores, p.stuff, won);
+        continue;
       }
-      won = clamp(won, -12, 12);
-      if (p.op) close[p.index] = won;
-      for (let s = 0; s < scores.length; s++) if (s !== p.stuff && scores[s] > -won) scores[s] = -won;
-      if (won > scores[p.stuff]) scores[p.stuff] = won;
+      let e = away(p, u, v, w);
+      e += 6 * Math.max(e - p.fur - 0.3, 0);
+      const more = Math.max(p.fur * 0.25, 0.5) * Math.min(high, 1);
+      claim(scores, p.stuff, clamp((best - e) / 2 + more, -12, 12));
+      best = Math.min(best, e);
+      close[p.index] = more - e / 2;
     }
     for (const p of all) if (!p.op) close[p.index] += best / 2;
   };
@@ -324,29 +327,20 @@ export const mesher = () => {
     for (const p of all) {
       const e = away(p, x, y, z);
       if (p.op === 2) fur += (p.fur - fur) * smooth(1.5, -1.5, e);
-      else if (p.op) {
-        const h = clamp(0.5 - (0.5 * (d + e)) / p.k, 0, 1);
-        d += (-e - d) * h + p.k * h * (1 - h);
-      } else {
-        const h = clamp(0.5 + (0.5 * (d - e)) / p.k, 0, 1);
+      else if (p.op) d = cutOut(d, e, p.k);
+      else {
+        const h = share(d, e, p.k);
         fur += (p.fur - fur) * h;
-        d += (e - d) * h - p.k * h * (1 - h);
+        d = melted(d, e, p.k, h);
       }
     }
     hair[0] = d;
     hair[1] = fur;
     return hair;
   };
-  /**
-   * Combs the hair that grows out of a point of the skin: `way` turns to where its tip is. In a corner the hairs of
-   * both sides lean on each other and grow out along the middle. Returns how long they are.
-   */
   const tip = [0, 0, 0, 0];
-  const combed = (all, x, y, z, way) => {
-    const fur = hairAt(all, x, y, z)[1];
-    if (fur < 1 || all.length < 2) return fur;
-    const [d, own] = hairAt(all, x + way[0] * fur, y + way[1] * fur, z + way[2] * fur);
-    if (d > fur * 0.95 && own > fur * 0.95) return fur;
+  /** Goes up through hair as long as `fur`, always straight out of it, until that ends. */
+  const climb = (all, x, y, z, way, fur) => {
     const steps = 4;
     const step = fur / steps;
     let [u, v, w] = [x, y, z];
@@ -364,6 +358,18 @@ export const mesher = () => {
       if (next < 0) break;
       left = next;
     }
+    return [u, v, w];
+  };
+  /**
+   * Combs the hair that grows out of a point of the skin: `way` turns to where its tip is. In a corner the hairs of
+   * both sides lean on each other and grow out along the middle. Returns how long they are.
+   */
+  const combed = (all, x, y, z, way) => {
+    const fur = hairAt(all, x, y, z)[1];
+    if (fur < 1 || all.length < 2) return fur;
+    const [d, own] = hairAt(all, x + way[0] * fur, y + way[1] * fur, z + way[2] * fur);
+    if (d > fur * 0.95 && own > fur * 0.95) return fur;
+    const [u, v, w] = climb(all, x, y, z, way, fur);
     const [a, b, c] = [u - x, v - y, w - z];
     const long = Math.sqrt(a * a + b * b + c * c);
     if (long < 0.3) return Math.min(fur, 0.3);
@@ -399,6 +405,31 @@ export const mesher = () => {
     }
     return Math.min((8 * step) / (2 * fall), most);
   };
+  /** The ball that a fall of the skin by `d` within `far` is part of, seen from `high` over it. */
+  const ballOf = (d, far, high) => (d > high ? (high * high + far * far - d * d) / (2 * (d - high)) : 1e4);
+  const wideOf = (over, d, long, tall, high) => {
+    const wide = ballOf(d, long, high);
+    if (wide > FLAT * 3) return wide;
+    // Right behind a round edge it may be flat, and a ball looks the same from further away.
+    const beyond = over(long * 2.5, tall);
+    return beyond > high ? Math.max(wide, ballOf(beyond, long * 2.5, high)) : wide;
+  };
+  const furthest = (over, tall, high, wide, ends) => {
+    let further = 0;
+    for (let sin = 0.12; sin < 0.8; sin += 0.2) {
+      const fall = (wide + high) * sin;
+      if (fall * fall > high * (high + 2 * wide)) break;
+      const most = ends || (wide < 14 && sin > 0.3) ? 3 : 0.5;
+      further = Math.max(further, goesOn(over, tall, high, wide, sin, most));
+    }
+    return further;
+  };
+  /** How round it has to look at least. Long hair is never so even that it ends like a wall. */
+  const leastRound = (fur, over) => {
+    if (fur > 6) return 0.05;
+    if (over < -0.15) return 0;
+    return over < 0.01 ? 0.004 : 0.015;
+  };
   /**
    * How round it is, going eight ways from the tip of the hair: how the skin falls away there says how big a ball
    * it is part of. The eye looks through the hair along one of those ways.
@@ -414,27 +445,13 @@ export const mesher = () => {
     // In a corner the other side is nearer than the root, and there it is flat enough.
     const high = Math.max(tall * 0.85, overs[0](0, tall));
     const long = clamp(fur * 1.5, 2, 10);
-    const away = overs.map((over) => over(long, tall));
-    const ball = (d, far) => (d > high ? (high * high + far * far - d * d) / (2 * (d - high)) : 1e4);
-    const wides = away.map((d, i) => {
-      const wide = ball(d, long);
-      if (wide > FLAT * 3) return wide;
-      // Right behind a round edge it may be flat, and a ball looks the same from further away.
-      const beyond = overs[i](long * 2.5, tall);
-      return beyond > high ? Math.max(wide, ball(beyond, long * 2.5)) : wide;
-    });
-    // Long hair is never so even that it ends like a wall.
-    const least = (d) => (fur > 6 ? 0.05 : d < high - 0.15 ? 0 : d < high + 0.01 ? 0.004 : 0.015);
+    const falls = overs.map((over) => over(long, tall));
+    const wides = falls.map((d, i) => wideOf(overs[i], d, long, tall, high));
     for (const [i, wide] of wides.entries()) {
-      let further = 0;
       const ends = fur < 1.5 || wides[(i + 4) % 8] > FLAT; // short, or flat up to an edge
-      for (let sin = 0.12; sin < 0.8 && fur > 0.8 && wide < FLAT; sin += 0.2) {
-        const fall = (wide + high) * sin;
-        if (fall * fall > high * (high + 2 * wide)) break;
-        const most = ends || (wide < 14 && sin > 0.3) ? 3 : 0.5;
-        further = Math.max(further, goesOn(overs[i], tall, high, wide, sin, most));
-      }
-      to[at + i] = Math.sqrt(clamp(2 / (Math.max(wide, 2) * (1 + further * further * 6)), least(away[i]), 1));
+      const further = fur > 0.8 && wide < FLAT ? furthest(overs[i], tall, high, wide, ends) : 0;
+      const round = 2 / (Math.max(wide, 2) * (1 + further * further * 6));
+      to[at + i] = Math.sqrt(clamp(round, leastRound(fur, falls[i] - high), 1));
     }
   };
   const AROUND = [1, -1].flatMap((s) => [
@@ -453,118 +470,122 @@ export const mesher = () => {
     }
     return false;
   };
-  const winner = (scores, from, count) => {
-    let best = 0;
-    for (let s = 1; s < count; s++) if (scores[from + s] > scores[from + best]) best = s;
-    return best;
-  };
 
+  // What `joined` counts of a knot, or of several as one: which one, how many it stands for, all their ways together,
+  // whether a seam is near, all their places together, and how far from flat they lie.
+  const entryOf = (n, { spots, ways }, seams) => {
+    const three = (list) => [list[n * 3], list[n * 3 + 1], list[n * 3 + 2]];
+    return [n, 1, ...three(ways), seams[n], ...three(spots), 0];
+  };
+  /** How far a group is from flat. Two skins one above the other look the same way, too, but are not one. */
+  const unevenness = (group, [, many, x, y, z, , px, py, pz, uneven]) => {
+    const size = Math.sqrt(x * x + y * y + z * z);
+    let most = uneven;
+    for (const one of group) {
+      const [, count, , , , , ox, oy, oz, own] = one;
+      const over = ((ox / count - px / many) * x + (oy / count - py / many) * y + (oz / count - pz / many) * z) / size;
+      most = Math.max(most, Math.abs(over) + own);
+    }
+    return most;
+  };
+  const together = (group) => {
+    const all = [group[0][0], 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    for (const one of group) {
+      for (let i = 1; i < 9; i++) all[i] += one[i];
+      all[5] = Math.max(all[5] - one[5], one[5]);
+      all[9] = Math.max(all[9], one[9]);
+    }
+    all[9] = unevenness(group, all);
+    return all;
+  };
+  /** Whether a group `long` units wide may be one knot. */
+  const fits = (all, long, { loose, rough }) => {
+    const [, many, x, y, z, seam] = all;
+    const bent = 0.87 * long * Math.sqrt(Math.max(1 - Math.sqrt(x * x + y * y + z * z) / many, 0));
+    return bent < loose && all[9] < loose * 2 && long * seam <= rough;
+  };
+  /** Everybody by the wide cell they are in. */
+  const groupsOf = (left, places, size, shift) => {
+    const wide = (size[0] >> shift) + 1;
+    const high = (size[1] >> shift) + 1;
+    const groups = new Map();
+    for (const one of left) {
+      const [i, j, k] = places[one[0]];
+      const key = (i >> shift) + wide * ((j >> shift) + high * (k >> shift));
+      const group = groups.get(key);
+      if (group) group.push(one);
+      else groups.set(key, [one]);
+    }
+    return groups.values();
+  };
+  const placesOf = (cells, { row, sheet }) =>
+    Array.from(cells, (n) => {
+      const k = Math.floor(n / sheet);
+      const j = Math.floor((n - k * sheet) / row);
+      return [n - k * sheet - j * row, j, k];
+    });
+  /** Everybody who became one knot is in the middle of where they were. */
+  const settled = (now, kept, spots) => {
+    const count = new Map(kept.map((n, i) => [n, i]));
+    const sums = kept.map((n) => [0, 0, 0, n, 0]);
+    for (let n = 0; n < now.length; n++) while (now[now[n]] !== now[n]) now[n] = now[now[n]];
+    for (let n = 0; n < now.length; n++) {
+      now[n] = count.get(now[n]);
+      const sum = sums[now[n]];
+      for (let i = 0; i < 3; i++) sum[i] += spots[n * 3 + i];
+      sum[4]++;
+    }
+    return sums.map(([x, y, z, n, many]) => [x / many, y / many, z / many, n]);
+  };
   /**
    * Neighbours that lie flat and are made of one stuff become one knot, then neighbours of that size, and so on: small
    * triangles are left only where there is something to see. `loose` is how far the net may be from the skin, in units,
    * `rough` how big a triangle on a seam may be. Returns who each knot is now.
    */
-  const joined = ({ spots, ways, cells }, seams, { cell, row, sheet, size }, { loose, rough }) => {
-    const now = new Int32Array(cells.length);
-    const places = [];
-    const at = (n) => [spots[n * 3], spots[n * 3 + 1], spots[n * 3 + 2]];
-    for (let n = 0; n < cells.length; n++) {
-      const k = Math.floor(cells[n] / sheet);
-      const j = Math.floor((cells[n] - k * sheet) / row);
-      places.push([cells[n] - k * sheet - j * row, j, k]);
-      now[n] = n;
-    }
-    // One entry for each knot that is still there: which one, how many it stands for, all their ways together, whether
-    // a seam is near, all their places together, and how far from flat they lie.
-    let left = places.map((_, n) => [n, 1, ...[0, 1, 2].map((i) => ways[n * 3 + i]), seams[n], ...at(n), 0]);
+  const joined = (rough, seams, grid, care) => {
+    const { cells, spots } = rough;
+    const now = Int32Array.from(cells, (_, n) => n);
+    const places = placesOf(cells, grid);
+    let left = cells.map((_, n) => entryOf(n, rough, seams));
     const kept = [];
+    // Whether a group became one: then it goes on, or else everybody in it stays as they are.
+    const joins = (group, shift) => {
+      const all = together(group);
+      if (shift < 5 && fits(all, grid.cell * 2 ** shift, care)) {
+        for (const [n] of group) now[n] = all[0];
+        return all;
+      }
+      for (const [n] of group) kept.push(n);
+      return undefined;
+    };
     for (let shift = 1; left.length; shift++) {
-      const wide = (size[0] >> shift) + 1;
-      const high = (size[1] >> shift) + 1;
-      const long = cell * 2 ** shift;
-      const groups = new Map();
-      // Somebody who stayed alone in a place keeps everybody else there from growing.
-      for (const one of left) {
-        const [i, j, k] = places[one[0]];
-        const key = (i >> shift) + wide * ((j >> shift) + high * (k >> shift));
-        const group = groups.get(key);
-        if (group) group.push(one);
-        else groups.set(key, [one]);
-      }
-      left = [];
-      for (const group of groups.values()) {
-        const all = [group[0][0], 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        for (const one of group) {
-          for (let i = 1; i < 9; i++) all[i] += one[i];
-          all[5] = Math.max(all[5] - one[5], one[5]);
-          all[9] = Math.max(all[9], one[9]);
-        }
-        const [, many, x, y, z, seam, px, py, pz] = all;
-        const size = Math.sqrt(x * x + y * y + z * z);
-        // Two skins one above the other look the same way, too, but are not one.
-        for (const one of group) {
-          const over =
-            ((one[6] / one[1] - px / many) * x +
-              (one[7] / one[1] - py / many) * y +
-              (one[8] / one[1] - pz / many) * z) /
-            size;
-          all[9] = Math.max(all[9], Math.abs(over) + one[9]);
-        }
-        const bent = 0.87 * long * Math.sqrt(Math.max(1 - size / many, 0));
-        if (bent < loose && all[9] < loose * 2 && long * seam <= rough && shift < 5) {
-          for (const one of group) if (one !== group[0]) now[one[0]] = all[0];
-          left.push(all);
-        } else for (const one of group) kept.push(one[0]);
-      }
-      // What did not grow is in the way of its bigger neighbours.
-      const stuck = new Set(kept);
-      left = left.filter((one) => !stuck.has(one[0]));
+      const groups = [...groupsOf(left, places, grid.size, shift)];
+      left = groups.map((group) => joins(group, shift)).filter(Boolean);
     }
-    const count = new Map(kept.map((n, i) => [n, i]));
-    const sums = kept.map((n) => [0, 0, 0, n, 0]);
-    for (let n = 0; n < now.length; n++) {
-      let to = n;
-      while (now[to] !== to) to = now[to];
-      now[n] = to;
-    }
-    for (let n = 0; n < now.length; n++) {
-      const sum = sums[count.get(now[n])];
-      for (let i = 0; i < 3; i++) sum[i] += spots[n * 3 + i];
-      sum[4]++;
-      now[n] = count.get(now[n]);
-    }
-    return { now, kept: sums.map(([x, y, z, n, many]) => [x / many, y / many, z / many, n]) };
+    return { now, kept: settled(now, kept, spots) };
   };
 
   // --- Light ---
 
   const WIDE = 6; // the lattice for what is far away
-  /** About how far any point is from the whole toy: enough for soft shadows. */
-  function* aroundOf(solid, cuts, low, high) {
-    const from = low.map((v) => v - 14);
-    const size = high.map((v, i) => Math.ceil((v + 14 - from[i]) / WIDE) + 1);
-    const at = new Float32Array(size[0] * size[1] * size[2]);
-    for (let k = 0, n = 0; k < size[2]; k++) {
-      for (let j = 0; j < size[1]; j++)
-        for (let i = 0; i < size[0]; i++, n++) {
-          const x = from[0] + i * WIDE;
-          const y = from[1] + j * WIDE;
-          const z = from[2] + k * WIDE;
-          let best = 60;
-          for (let m = 0; m < solid.length; m++) {
-            const p = solid[m];
-            const u = x - p.mx;
-            const v = y - p.my;
-            const w = z - p.mz;
-            const least = best + p.round;
-            if (u * u + v * v + w * w < least * least) best = Math.min(best, away(p, x, y, z));
-          }
-          for (const p of cuts) best = Math.max(best, -away(p, x, y, z));
-          at[n] = best;
-        }
-      yield;
+  /** How far a point is from the nearest of these parts, up to 60; what is far from all of a part is not asked. */
+  const nearestOf = (solid, cuts, x, y, z) => {
+    let best = 60;
+    for (let m = 0; m < solid.length; m++) {
+      const p = solid[m];
+      const u = x - p.mx;
+      const v = y - p.my;
+      const w = z - p.mz;
+      const least = best + p.round;
+      if (u * u + v * v + w * w < least * least) best = Math.min(best, away(p, x, y, z));
     }
-    const [sx, sy, sz] = size;
+    for (const p of cuts) best = Math.max(best, -away(p, x, y, z));
+    return best;
+  };
+  /** Reads a lattice between its points. */
+  const between = (at, from, [sx, sy, sz]) => {
+    const flat = (n, a, b) =>
+      (at[n] * (1 - a) + at[n + 1] * a) * (1 - b) + (at[n + sx] * (1 - a) + at[n + sx + 1] * a) * b;
     return (x, y, z) => {
       const u = clamp((x - from[0]) / WIDE, 0, sx - 1.001);
       const v = clamp((y - from[1]) / WIDE, 0, sy - 1.001);
@@ -573,11 +594,23 @@ export const mesher = () => {
       const a = u - (u | 0);
       const b = v - (v | 0);
       const c = w - (w | 0);
-      const m = n + sx * sy;
-      const mix = (at[n] * (1 - a) + at[n + 1] * a) * (1 - b) + (at[n + sx] * (1 - a) + at[n + sx + 1] * a) * b;
-      const more = (at[m] * (1 - a) + at[m + 1] * a) * (1 - b) + (at[m + sx] * (1 - a) + at[m + sx + 1] * a) * b;
-      return mix * (1 - c) + more * c;
+      return flat(n, a, b) * (1 - c) + flat(n + sx * sy, a, b) * c;
     };
+  };
+  /** About how far any point is from the whole toy: enough for soft shadows. */
+  function* aroundOf(parts) {
+    const solid = parts.filter((p) => p.op === 0);
+    const cuts = parts.filter((p) => p.op === 1);
+    const from = [0, 1, 2].map((i) => Math.min(...solid.map((p) => p.low[i])) - 14);
+    const size = from.map((v, i) => Math.ceil((Math.max(...solid.map((p) => p.high[i])) + 14 - v) / WIDE) + 1);
+    const at = new Float32Array(size[0] * size[1] * size[2]);
+    for (let k = 0, n = 0; k < size[2]; k++) {
+      for (let j = 0; j < size[1]; j++)
+        for (let i = 0; i < size[0]; i++, n++)
+          at[n] = nearestOf(solid, cuts, from[0] + i * WIDE, from[1] + j * WIDE, from[2] + k * WIDE);
+      yield;
+    }
+    return between(at, from, size);
   }
   // The lamp from eight sides: whichever way the toy turns, it is between two of them.
   const LAMPS = Array.from({ length: 8 }, (_, i) => [
@@ -605,66 +638,60 @@ export const mesher = () => {
 
   // --- All of it ---
 
-  const partOf = ([type, x, y, z, sx, sy, sz, extra, end, qx, qy, qz, qw, k, fur, stuff, op, limb, reach], index) => {
-    // The turn back into the part's own directions.
-    const m = [
-      1 - 2 * (qy * qy + qz * qz),
-      2 * (qx * qy + qz * qw),
-      2 * (qx * qz - qy * qw),
-      2 * (qx * qy - qz * qw),
-      1 - 2 * (qx * qx + qz * qz),
-      2 * (qy * qz + qx * qw),
-      2 * (qx * qz + qy * qw),
-      2 * (qy * qz - qx * qw),
-      1 - 2 * (qx * qx + qy * qy),
-    ];
-    const half =
-      type === 2
-        ? [sx, sy, sz]
-        : type === 3
-          ? [sx + sy, sx + sy, sy]
-          : type === 4
-            ? [sx, sx, sy]
-            : type === 5
-              ? [sx * 1.3, sx * 1.3, sy]
-              : type === 6
-                ? [Math.max(sx, sy), sz, Math.max(sx, sy)]
-                : [sx, sy, sz];
+  /** The turn back into a part's own directions. */
+  const turnOf = (qx, qy, qz, qw) => [
+    1 - 2 * (qy * qy + qz * qz),
+    2 * (qx * qy + qz * qw),
+    2 * (qx * qz - qy * qw),
+    2 * (qx * qy - qz * qw),
+    1 - 2 * (qx * qx + qz * qz),
+    2 * (qy * qz + qx * qw),
+    2 * (qx * qz + qy * qw),
+    2 * (qy * qz - qx * qw),
+    1 - 2 * (qx * qx + qy * qy),
+  ];
+  // Half of how wide, high and deep each type of part is in its own directions, apart from an egg, a limb, a cushion.
+  const HALVES = {
+    3: (x, y) => [x + y, x + y, y],
+    4: (x, y) => [x, x, y],
+    5: (x, y) => [x * 1.3, x * 1.3, y],
+    6: (x, y, z) => [Math.max(x, y), z, Math.max(x, y)],
+  };
+  // Where the middle of a part is, how far it reaches from there along each axis, and how far at all.
+  const boxOfLimb = ([, x, y, z, sx, sy, sz, extra, end]) => {
     const r = Math.max(extra, end);
-    const reaches = [0, 1, 2].map((i) =>
-      type === 1
-        ? Math.abs([x - sx, y - sy, z - sz][i]) / 2 + r
-        : type
-          ? Math.abs(m[i] * half[0]) + Math.abs(m[i + 3] * half[1]) + Math.abs(m[i + 6] * half[2])
-          : Math.hypot(m[i] * half[0], m[i + 3] * half[1], m[i + 6] * half[2]),
-    );
-    const mid = type === 1 ? [(x + sx) / 2, (y + sy) / 2, (z + sz) / 2] : [x, y, z];
     return {
-      index,
-      type,
-      x,
-      y,
-      z,
-      sx,
-      sy,
-      sz,
-      extra,
-      end,
-      m,
+      middle: [(x + sx) / 2, (y + sy) / 2, (z + sz) / 2],
+      reaches: [x - sx, y - sy, z - sz].map((v) => Math.abs(v) / 2 + r),
+      round: Math.hypot(x - sx, y - sy, z - sz) / 2 + r,
+    };
+  };
+  const boxOf = ([type, x, y, z, ...sizes], m) => {
+    const half = HALVES[type]?.(...sizes) ?? sizes.slice(0, 3);
+    const reaches = [0, 1, 2].map((i) => {
+      const along = half.map((v, j) => m[i + j * 3] * v);
+      return type ? Math.abs(along[0]) + Math.abs(along[1]) + Math.abs(along[2]) : Math.hypot(...along);
+    });
+    return { middle: [x, y, z], reaches, round: Math.hypot(...half) };
+  };
+  /** How ragged the edge of a part is, in units. */
+  const raggedOf = (op, k, fur) => {
+    if (op === 2) return Math.min(fur * 0.9, 2.4);
+    return k > 1 ? 1 : 0;
+  };
+  const partOf = (row, index) => {
+    const [type, x, y, z, sx, sy, sz, extra, end, qx, qy, qz, qw, k, fur, stuff, op, limb] = row;
+    const m = turnOf(qx, qy, qz, qw);
+    const { middle, reaches, round } = type === 1 ? boxOfLimb(row) : boxOf(row, m);
+    return {
+      ...{ index, type, x, y, z, sx, sy, sz, extra, end, m, fur, stuff, op, limb, round },
       k: Math.max(k, 0.01),
-      fur,
-      stuff,
-      op,
-      limb,
-      reach2: reach * reach,
-      mx: mid[0],
-      my: mid[1],
-      mz: mid[2],
-      round: type === 1 ? Math.hypot(x - sx, y - sy, z - sz) / 2 + r : Math.hypot(...half),
-      reaches,
-      low: mid.map((v, i) => v - reaches[i]),
-      high: mid.map((v, i) => v + reaches[i]),
-      rough: op === 2 ? Math.min(fur * 0.9, 2.4) : k > 1 ? 1 : 0,
+      mx: middle[0],
+      my: middle[1],
+      mz: middle[2],
+      low: middle.map((v, i) => v - reaches[i]),
+      high: middle.map((v, i) => v + reaches[i]),
+      rough: raggedOf(op, k, fur),
     };
   };
 
@@ -681,34 +708,360 @@ export const mesher = () => {
     return deep ? 1 : 0.5;
   };
 
+  /** How fine the net has to be at every knot of the lattice. */
+  function* seamsOf({ cells, owners, spots }, blocks, cell, scores, close) {
+    const seams = new Float32Array(cells.length);
+    // Whether a block is made of one stuff only.
+    const plain = new Map(blocks.map(([near]) => [near, near.every((p) => p.op === 1 || p.stuff === near[0].stuff)]));
+    const nowhere = [0, 0, 0];
+    for (let n = 0; n < seams.length; n++) {
+      if (plain.get(owners[n])) continue;
+      stuffsAt(owners[n], spots[n * 3], spots[n * 3 + 1], spots[n * 3 + 2], nowhere, 0, scores, close);
+      seams[n] = fold(owners[n], close, cell * 1.1);
+      if (n % 256 === 255) yield;
+    }
+    return seams;
+  }
   /** One net: the body, or a limb. */
-  function* netOf(list, cell, [count, most], care) {
+  function* netOf(list, cell, { scores, close }, care) {
     const grid = latticeOf(list, cell);
     const blocks = yield* blocksOf(list, grid);
     const rough = knotsOf(blocks, grid);
     yield;
     const squares = squaresOf(rough, grid);
-    const scores = new Float32Array(count);
-    const close = new Float32Array(most);
-    const way = [0, 0, 0];
-    const seams = new Float32Array(rough.cells.length);
-    const plain = new Map(); // whether a block is made of one stuff only
-    for (const [near] of blocks)
-      plain.set(
-        near,
-        near.every((p) => p.op === 1 || p.stuff === near[0].stuff),
-      );
-    for (let n = 0; n < seams.length; n++) {
-      if (plain.get(rough.owners[n])) continue;
-      const [x, y, z] = [rough.spots[n * 3], rough.spots[n * 3 + 1], rough.spots[n * 3 + 2]];
-      stuffsAt(rough.owners[n], x, y, z, way, 0, scores, close);
-      seams[n] = fold(rough.owners[n], close, cell * 1.1);
-      if (n % 256 === 255) yield;
-    }
+    const seams = yield* seamsOf(rough, blocks, cell, scores, close);
     const { now, kept } = joined(rough, seams, grid, care);
     yield;
     return { squares, now, kept, owners: rough.owners };
   }
+
+  // The numbers of a knot while it is sewn: place (3), and where the others begin.
+  const ROW = 30;
+  const FUR = 3;
+  const WAY = 4; // 3
+  const LIGHT = 7; // 9
+  const LIMB = 16;
+  const SWING = 17;
+  const BEND = 18; // which way it bends there, and how often that was seen
+  const OVER = 20; // how much of the hair the net is put over
+  const ROUND = 21; // 8
+  const DWARFED = 29; // whether longer hair is right beside it
+  /**
+   * What is sewn so far: the knots, `made` with those the graphics chip gets (the knot, and the parts that can be seen
+   * on the triangle it is the last of: 4), and the corners of all triangles.
+   */
+  const clothFor = (parts, count) => ({
+    parts,
+    knots: new Float32Array(4096 * ROW),
+    many: 0,
+    made: [],
+    corners: [],
+    scores: new Float32Array(count),
+    close: new Float32Array(parts.length),
+  });
+  const MADE = 5;
+  const makeRoom = (cloth, more) => {
+    while (cloth.knots.length < (cloth.many + more) * ROW) {
+      const wider = new Float32Array(cloth.knots.length * 2);
+      wider.set(cloth.knots);
+      cloth.knots = wider;
+    }
+  };
+
+  const way = [0, 0, 0, 0];
+  const other = [0, 0, 0, 0];
+  const light = new Float32Array(9);
+  /** Puts a knot right onto the skin, and finds the way out of it. */
+  const onSkin = (near, [x, y, z]) => {
+    slope(near, x, y, z, way);
+    const rest = field(near, x - way[0] * way[3], y - way[1] * way[3], z - way[2] * way[3]);
+    const by = way[3] + rest;
+    return [x - way[0] * by, y - way[1] * by, z - way[2] * by];
+  };
+  /** Turns `way` by a share of the way to `other`. */
+  const lean = (h) => {
+    const mix = [0, 1, 2].map((i) => way[i] + (other[i] - way[i]) * h);
+    const size = Math.hypot(...mix) || 1;
+    for (let i = 0; i < 3; i++) way[i] = mix[i] / size;
+  };
+  /** Where two things are sewn together the skin runs over the seam: pulls a knot out to that, and turns it. */
+  const pulled = (x, y, z, fur, others) => {
+    let deepest = 99;
+    for (const { list, soft } of others) {
+      slope(list, x, y, z, other);
+      const d = other[3];
+      deepest = Math.min(deepest, d);
+      if (Math.abs(d) > soft) continue;
+      const long = hairAt(list, x, y, z)[1];
+      const k = Math.abs(long - fur) > 2 && Math.min(long, fur) < 2 ? 0.8 : soft;
+      if (Math.abs(d) > k) continue;
+      const h = 0.5 - (0.5 * Math.abs(d)) / k;
+      const out = k * h * (1 - h) * (d < 0 ? 1 + d / k : 1);
+      lean(h);
+      x += way[0] * out;
+      y += way[1] * out;
+      z += way[2] * out;
+    }
+    return [x, y, z, deepest];
+  };
+  const closeTo = (p, x, y, z, far) => Math.hypot(x - p.mx, y - p.my, z - p.mz) < p.round + far;
+  /** How much of a limb's swing a point takes part in: little where it is sewn on. */
+  const swingAt = ({ root, way: along, long }, x, y, z) => {
+    const far = (x - root[0]) * along[0] + (y - root[1]) * along[1] + (z - root[2]) * along[2];
+    return 0.55 + 0.45 * smooth(0, 1.3, far / long);
+  };
+  /** Whether a knot of a limb is so deep in the body that nobody sees it. Long hair closes around something bare. */
+  const isHidden = (body, [x, y, z, deep], fur) => {
+    const coat = fur < 2 && deep < 16 ? hairAt(body, x, y, z)[1] - fur : 0;
+    return deep < (coat > 2 ? coat * 0.7 : -5);
+  };
+  /** Whether there is another stuff near, with longer hair. */
+  const isDwarfed = ({ scores }, near, x, y, z, fur) => {
+    if (fur <= 0.8) return false;
+    const best = scores.indexOf(Math.max(...scores));
+    return scores.some((v, s) => s !== best && v > scores[best] - 12) && dwarfed(near, x, y, z, way, fur);
+  };
+  /** Looks around at a knot and writes down all there is to know there. Returns whether it is hidden. */
+  const dress = (cloth, piece, near, spot) => {
+    const { scores, close, knots } = cloth;
+    const { list, limb, others, body } = piece;
+    const [x, y, z] = onSkin(near, spot);
+    const [ux, uy, uz] = way;
+    const fur = combed(near, x, y, z, way);
+    const leans = way[0] * ux + way[1] * uy + way[2] * uz < 0.985;
+    stuffsAt(near, x, y, z, way, fur * 0.9, scores, close);
+    const touching = others.filter(({ list, soft }) => list.some((p) => !p.op && closeTo(p, x, y, z, soft + 1)));
+    const place = pulled(x, y, z, fur, touching);
+    const [px, py, pz] = place;
+    lightAt(piece.around, px + way[0] * fur, py + way[1] * fur, pz + way[2] * fur, way, light);
+    const at = cloth.many++ * ROW;
+    knots.set([px, py, pz, fur, way[0], way[1], way[2]], at);
+    knots.set(light, at + LIGHT);
+    knots[at + LIMB] = limb ? limb.slot : 8;
+    knots[at + SWING] = limb ? swingAt(limb, x, y, z) : 1;
+    // In a corner there is no way past the hair.
+    knots[at + BEND] = leans ? -1e6 : 0;
+    knots[at + OVER] = 0.96;
+    if (isDwarfed(cloth, near, x, y, z, fur)) {
+      // Beside longer hair there is no looking out again, and what is short there stands in its shade.
+      knots[at + DWARFED] = 1;
+      if (fur < 2) knots[at + LIGHT] *= 0.65;
+    } else if (fur > 0.4) {
+      const about = list.filter((p) => p.op !== 2 && closeTo(p, x, y, z, fur * 2 + 5));
+      roundAt(about, x, y, z, way, fur, knots, at + ROUND);
+    }
+    return !!limb && isHidden(body, place, fur);
+  };
+  /** All the knots of a net. Returns the first of them, which are hidden, and how close each is to every part. */
+  function* dressAll(cloth, piece, { kept, owners }) {
+    makeRoom(cloth, kept.length);
+    const all = cloth.parts.length;
+    const first = cloth.many;
+    const hidden = [];
+    const seen = new Float32Array(kept.length * all);
+    for (const [n, spot] of kept.entries()) {
+      hidden.push(dress(cloth, piece, owners[spot[3]], spot));
+      seen.set(cloth.close, n * all);
+      if (n % 128 === 127) yield;
+    }
+    return { first, hidden, seen };
+  }
+
+  /**
+   * The parts that can be seen somewhere on a triangle, in the order they were sewn on, for `reach` around its corners.
+   * One is enough where all of them are made of the same stuff.
+   */
+  const visible = (parts, seen, corners, reach) => {
+    const all = parts.length;
+    const [a, b, c] = corners.map((n) => n * all);
+    // Paint that covers all of it hides what is painted under it, and the skin unless something else is sewn on.
+    const covers = (p) => parts[p].op === 2 && Math.min(seen[a + p], seen[b + p], seen[c + p]) > reach;
+    let from = all - 1;
+    while (from > 0 && !covers(from)) from--;
+    const found = [];
+    for (let p = from; p < all; p++) {
+      const most = Math.max(seen[a + p], seen[b + p], seen[c + p]);
+      if (most > -reach - parts[p].rough / 2) found.push([most, p]);
+    }
+    found.sort((one, two) => two[0] - one[0]);
+    const some = found.slice(0, 4).map(([, p]) => p);
+    if (some.every((p) => parts[p].stuff === parts[some[0]].stuff)) return [some[0]];
+    return some.sort((one, two) => one - two);
+  };
+  /** Hands out the corners of a net. The one that comes last in a triangle says what is seen there. */
+  const cornersFor = (made, first, many) => {
+    const last = new Map(); // knot and parts -> the corner that says so
+    const any = new Int32Array(many).fill(-1); // knot -> a corner there
+    const free = new Uint8Array(many); // whether that one says nothing yet
+    const make = (n) => made.push(first + n, 0, 0, 0, 0) / MADE - 1;
+    const cornerOf = (n) => {
+      if (any[n] < 0) {
+        any[n] = make(n);
+        free[n] = 1;
+      }
+      return any[n];
+    };
+    const lastOf = (n, some) => {
+      const key = `${n} ${some}`;
+      let at = last.get(key);
+      if (at !== undefined) return at;
+      at = cornerOf(n);
+      if (free[n]) free[n] = 0;
+      else at = make(n);
+      for (const [i, p] of some.entries()) made[at * MADE + 1 + i] = p + 1;
+      last.set(key, at);
+      return at;
+    };
+    return { cornerOf, lastOf, has: (n, some) => last.has(`${n} ${some}`) };
+  };
+  /** How round it is there: how much the hairs of two neighbours spread, for the way between them. */
+  const bend = (knots, p, q) => {
+    let long = 0;
+    let turn = 0;
+    for (let i = 0; i < 3; i++) {
+      const step = knots[p + i] - knots[q + i];
+      long += step * step;
+      turn += step * (knots[p + WAY + i] - knots[q + WAY + i]);
+    }
+    if (long < 1e-4) return;
+    for (const at of [p, q]) {
+      knots[at + BEND] += turn / long;
+      knots[at + BEND + 1]++;
+    }
+  };
+  /** The triangles of a net. */
+  function* triangles({ parts, knots, made, corners }, { squares, now }, { seen, hidden, first }) {
+    const { cornerOf, lastOf, has } = cornersFor(made, first, hidden.length);
+    const across = (a, b) => {
+      const p = (first + a) * ROW;
+      const q = (first + b) * ROW;
+      return (knots[p] - knots[q]) ** 2 + (knots[p + 1] - knots[q + 1]) ** 2 + (knots[p + 2] - knots[q + 2]) ** 2;
+    };
+    const triangle = (a, b, c) => {
+      if (a === b || b === c || a === c) return;
+      for (const [n, m] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ])
+        bend(knots, (first + n) * ROW, (first + m) * ROW);
+      if (hidden[a] && hidden[b] && hidden[c]) return;
+      const reach = 0.6 * Math.sqrt(Math.max(across(a, b), across(b, c), across(c, a))) + 0.4;
+      const some = visible(parts, seen, [a, b, c], reach);
+      const [k, l, m] = [
+        [a, b, c],
+        [b, c, a],
+        [c, a, b],
+      ].reduce((best, one) => (has(one[2], some) ? one : best));
+      const end = lastOf(m, some);
+      corners.push(cornerOf(k), cornerOf(l), end);
+    };
+    for (let i = 0; i < squares.length; i += 4) {
+      const [a, b, c, d] = [now[squares[i]], now[squares[i + 1]], now[squares[i + 2]], now[squares[i + 3]]];
+      if (across(a, c) < across(b, d)) {
+        triangle(a, b, c);
+        triangle(a, c, d);
+      } else {
+        triangle(a, b, d);
+        triangle(b, c, d);
+      }
+      if (i % 2048 === 2044) yield;
+    }
+  }
+
+  // --- What the graphics chip gets ---
+
+  const tips = [new Float64Array(3), new Float64Array(3), new Float64Array(3)];
+  /** Which way a triangle looks when it is put so far over the hair. */
+  const facing = ({ knots, made, corners }, n, high) => {
+    const [a, b, c] = tips;
+    for (let i = 0; i < 3; i++) {
+      const at = made[corners[n + i] * MADE] * ROW;
+      const long = high * knots[at + FUR] * knots[at + OVER];
+      for (let j = 0; j < 3; j++) tips[i][j] = knots[at + j] + knots[at + WAY + j] * long;
+    }
+    const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+    return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+  };
+  /** Around a corner the hairs come together, and a net over their tips would fold: there it stays lower. */
+  const unfold = (cloth) => {
+    const { knots, made, corners } = cloth;
+    for (let n = 0; n < corners.length; n += 3) {
+      const [ax, ay, az] = facing(cloth, n, 0);
+      const [bx, by, bz] = facing(cloth, n, 1);
+      if (ax * bx + ay * by + az * bz > 0.15 * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) continue;
+      for (let i = 0; i < 3; i++) knots[made[corners[n + i] * MADE] * ROW + OVER] *= 0.6;
+    }
+  };
+  /** The knots as the graphics chip wants them, see `KNOT`. */
+  const packed = ({ knots, made }) => {
+    const total = made.length / MADE;
+    const net = new ArrayBuffer(total * KNOT);
+    const words = new Int16Array(net);
+    const bytes = new Uint8Array(net);
+    for (let i = 0; i < total; i++) {
+      const row = made[i * MADE] * ROW;
+      const at = i * KNOT;
+      for (let j = 0; j < 8; j++) {
+        words[at / 2 + j] = Math.round(knots[row + j] * (j < WAY ? 200 : 32767));
+        bytes[at + 16 + j] = Math.round(knots[row + LIGHT + 1 + j] * 255);
+        bytes[at + 32 + j] = Math.round(knots[row + ROUND + j] * 255);
+      }
+      for (let j = 0; j < 4; j++) bytes[at + 24 + j] = made[i * MADE + 1 + j];
+      bytes[at + 28] = knots[row + LIMB];
+      bytes[at + 29] = Math.round(knots[row + OVER] * 255);
+      bytes[at + 30] = Math.round(knots[row + SWING] * 255);
+      bytes[at + 31] = knots[row + DWARFED] * 255;
+    }
+    return net;
+  };
+  /** The triangles from the back to the front: hair is seen through, so what is behind it has to be there already. */
+  const sorted = ({ knots, made, corners }) => {
+    const z = (n) => knots[made[corners[n] * MADE] * ROW + 2];
+    const steps = Array.from({ length: 128 }, () => []);
+    for (let n = 0; n < corners.length; n += 3)
+      steps[clamp(Math.round((z(n) + z(n + 1) + z(n + 2)) / 6) + 64, 0, 127)].push(n);
+    return steps.flat();
+  };
+  /**
+   * Where two things meet the eye may look past one through its hair and never leave it before the other: there the
+   * skin is drawn as well. It is what is around every corner.
+   */
+  function* aroundCorners({ knots, many, made, corners }) {
+    const near = new Uint8Array(many);
+    for (let i = 0; i < many; i++) {
+      const [turn, times] = [knots[i * ROW + BEND], knots[i * ROW + BEND + 1]];
+      near[i] = turn < -0.02 * (times || 1) ? 1 : 0;
+    }
+    let under = [];
+    for (let round = 0; round < 3; round++) {
+      const grown = near.slice();
+      under = [];
+      for (let n = 0; n < corners.length; n += 3) {
+        const [a, b, c] = [made[corners[n] * MADE], made[corners[n + 1] * MADE], made[corners[n + 2] * MADE]];
+        if (!near[a] && !near[b] && !near[c]) continue;
+        grown[a] = grown[b] = grown[c] = 1;
+        under.push(n);
+      }
+      near.set(grown);
+      yield;
+    }
+    return under;
+  }
+  /** The corners in the order they are drawn: back to front, once more the other way round, and what is under them. */
+  const orderOf = ({ corners }, back, under) => {
+    const many = corners.length;
+    const order = new Uint16Array(many * 2 + under.length * 3);
+    const put = (to, from) => {
+      for (let i = 0; i < 3; i++) order[to + i] = corners[from + i];
+    };
+    for (const [n, from] of back.entries()) {
+      put(n * 3, from);
+      put(many * 2 - n * 3 - 3, from);
+    }
+    for (const [n, from] of under.entries()) put(many * 2 + n * 3, from);
+    return order;
+  };
 
   /**
    * Sews a character. `parts` are rows of numbers, `limbs` say where each limb hangs, `cell` how fine the net is.
@@ -716,308 +1069,30 @@ export const mesher = () => {
    */
   return function* sew({ parts: rows, limbs, cell, care, stuffs }) {
     const parts = rows.map(partOf);
-    const solid = parts.filter((p) => p.op === 0);
-    const count = stuffs.length;
-    const low = [0, 1, 2].map((i) => Math.min(...solid.map((p) => p.low[i])));
-    const high = [0, 1, 2].map((i) => Math.max(...solid.map((p) => p.high[i])));
-    const around = yield* aroundOf(
-      solid,
-      parts.filter((p) => p.op === 1),
-      low,
-      high,
-    );
-
-    // A row of numbers for every knot: place, hair, way, light (9), limb, swing; for corners the way it bends and how
-    // often that was seen; how much of the hair the net is over, how round it is (8), whether longer hair is beside it.
-    const ROW = 30;
-    let knots = new Float32Array(4096 * ROW);
-    let many = 0;
-    const made = []; // knot, and the parts that can be seen on the triangle it is the last of: 4
-    const corners = []; // of all triangles
-    const body = parts.filter((p) => p.op || p.limb === 0);
-    const lists = [body, ...limbs.map(({ slot }) => parts.filter((p) => p.op || p.limb === slot + 1))];
-
-    const scores = new Float32Array(count);
-    const close = new Float32Array(parts.length);
-    const way = [0, 0, 0, 0];
-    const other = [0, 0, 0, 0];
-    const light = new Float32Array(9);
-
-    /** Where two things are sewn together the skin runs over the seam: pulls a knot out to that, and turns it. */
-    const pulled = (x, y, z, fur, others) => {
-      let deepest = 99;
-      for (const { list, soft } of others) {
-        slope(list, x, y, z, other);
-        const d = other[3];
-        if (d > soft || d < -soft) {
-          deepest = Math.min(deepest, d);
-          continue;
-        }
-        const long = hairAt(list, x, y, z)[1];
-        deepest = Math.min(deepest, d);
-        const k = Math.abs(long - fur) > 2 && Math.min(long, fur) < 2 ? 0.8 : soft;
-        if (d > k || d < -k) continue;
-        const h = 0.5 - (0.5 * Math.abs(d)) / k;
-        const out = k * h * (1 - h) * (d < 0 ? 1 + d / k : 1);
-        const mix = [0, 1, 2].map((i) => way[i] + (other[i] - way[i]) * h);
-        const size = Math.hypot(...mix) || 1;
-        for (let i = 0; i < 3; i++) way[i] = mix[i] / size;
-        x += way[0] * out;
-        y += way[1] * out;
-        z += way[2] * out;
-      }
-      return [x, y, z, deepest];
-    };
-
-    for (const [g, list] of lists.entries()) {
-      if (!list.some((p) => !p.op)) continue;
-      const limb = limbs[g - 1];
-      const net = yield* netOf(list, cell, [count, parts.length], care);
-      const others = (limb ? [[body, limb]] : limbs.map((one, i) => [lists[i + 1], one])).map(([near, { soft }]) => ({
-        list: near,
-        soft,
-      }));
-      const first = many;
-      while (knots.length < (many + net.kept.length) * ROW) {
-        const more = new Float32Array(knots.length * 2);
-        more.set(knots);
-        knots = more;
-      }
-      const hidden = [];
-      const seen = new Float32Array(net.kept.length * parts.length);
-      for (const [n, spot] of net.kept.entries()) {
-        const near = net.owners[spot[3]];
-        let [x, y, z] = spot;
-        slope(near, x, y, z, way);
-        const rest = field(near, x - way[0] * way[3], y - way[1] * way[3], z - way[2] * way[3]);
-        x -= way[0] * (way[3] + rest);
-        y -= way[1] * (way[3] + rest);
-        z -= way[2] * (way[3] + rest);
-        const [ux, uy, uz] = way;
-        const fur = combed(near, x, y, z, way);
-        const leans = way[0] * ux + way[1] * uy + way[2] * uz < 0.985;
-        stuffsAt(near, x, y, z, way, fur * 0.9, scores, close);
-        seen.set(close, n * parts.length);
-        let swing = 1;
-        if (limb) {
-          const [rx, ry, rz] = limb.root;
-          const [wx, wy, wz] = limb.way;
-          swing = 0.55 + 0.45 * smooth(0, 1.3, ((x - rx) * wx + (y - ry) * wy + (z - rz) * wz) / limb.long);
-        }
-        const touching = others.filter(({ list: near, soft }) =>
-          near.some((p) => !p.op && Math.hypot(x - p.mx, y - p.my, z - p.mz) < p.round + soft + 1),
-        );
-        const [px, py, pz, deep] = pulled(x, y, z, fur, touching);
-        // Long hair closes around something bare.
-        const coat = limb && fur < 2 && deep < 16 ? hairAt(body, px, py, pz)[1] - fur : 0;
-        hidden.push(!!limb && deep < (coat > 2 ? coat * 0.7 : -5));
-        lightAt(around, px + way[0] * fur, py + way[1] * fur, pz + way[2] * fur, way, light);
-        const at = many++ * ROW;
-        knots[at] = px;
-        knots[at + 1] = py;
-        knots[at + 2] = pz;
-        knots[at + 3] = fur;
-        knots[at + 4] = way[0];
-        knots[at + 5] = way[1];
-        knots[at + 6] = way[2];
-        knots.set(light, at + 7);
-        knots[at + 16] = limb ? limb.slot : 8;
-        knots[at + 17] = swing;
-        // In a corner there is no way past the hair.
-        knots[at + 18] = leans ? -1e6 : 0;
-        if (fur > 0.4) {
-          const about = list.filter(
-            (p) => p.op !== 2 && Math.hypot(x - p.mx, y - p.my, z - p.mz) < p.round + fur * 2 + 5,
-          );
-          roundAt(about, x, y, z, way, fur, knots, at + 21);
-        }
-        knots[at + 20] = 0.96;
-        // Beside longer hair there is no looking out again.
-        const best = winner(scores, 0, count);
-        const mixed =
-          fur > 0.8 &&
-          scores.some((score, s) => s !== best && score > scores[best] - 12) &&
-          dwarfed(near, x, y, z, way, fur);
-        knots[at + 29] = mixed ? 1 : 0;
-        if (mixed) knots.fill(0, at + 21, at + 29);
-        // What is short beside long hair stands in its shade.
-        if (mixed && fur < 2) knots[at + 7] *= 0.65;
-        if (n % 128 === 127) yield;
-      }
-      yield* triangles(net, { seen, hidden, first });
+    const around = yield* aroundOf(parts);
+    const of = (slot) => parts.filter((p) => p.op || p.limb === slot);
+    const body = of(0);
+    const sleeves = limbs.map((limb) => ({ limb, soft: limb.soft, list: of(limb.slot + 1) }));
+    const cloth = clothFor(parts, stuffs.length);
+    const pieces = [
+      { list: body, others: sleeves },
+      ...sleeves.map(({ limb, soft, list }) => ({ limb, list, others: [{ list: body, soft }] })),
+    ];
+    for (const piece of pieces) {
+      if (!piece.list.some((p) => !p.op)) continue;
+      const net = yield* netOf(piece.list, cell, cloth, care);
+      const about = yield* dressAll(cloth, { ...piece, body, around }, net);
+      yield* triangles(cloth, net, about);
     }
-
-    /**
-     * The triangles, each with the parts that can be seen somewhere on it, in the order they were sewn on. One is
-     * enough where all of them are made of the same stuff.
-     */
-    function* triangles({ squares, now }, { seen, hidden, first }) {
-      const all = parts.length;
-      const last = new Map(); // knot and parts -> the corner that says so
-      const any = new Int32Array(hidden.length).fill(-1); // knot -> a corner there
-      const free = new Uint8Array(hidden.length); // whether that one says nothing yet
-      const cornerOf = (n) => {
-        if (any[n] < 0) {
-          any[n] = made.length / 5;
-          free[n] = 1;
-          made.push(first + n, 0, 0, 0, 0);
-        }
-        return any[n];
-      };
-      const visible = (a, b, c, reach) => {
-        const found = [];
-        const least = (p) => Math.min(seen[a * all + p], seen[b * all + p], seen[c * all + p]);
-        // Paint that covers all of it hides what is painted under it, and the skin unless something else is sewn on.
-        let from = all - 1;
-        while (from > 0 && !(parts[from].op === 2 && least(from) > reach)) from--;
-        for (let p = from; p < all; p++) {
-          const most = Math.max(seen[a * all + p], seen[b * all + p], seen[c * all + p]);
-          if (most > -reach - parts[p].rough / 2) found.push([most, p]);
-        }
-        found.sort((one, two) => two[0] - one[0]);
-        const some = found.slice(0, 4).map(([, p]) => p);
-        if (some.every((p) => parts[p].stuff === parts[some[0]].stuff)) return [some[0]];
-        return some.sort((one, two) => one - two);
-      };
-      /** The corner of a triangle that comes last and says what is seen there. */
-      const lastOf = (n, some) => {
-        const key = `${n} ${some}`;
-        let at = last.get(key);
-        if (at === undefined) {
-          at = cornerOf(n);
-          if (free[n]) free[n] = 0;
-          else {
-            at = made.length / 5;
-            made.push(first + n, 0, 0, 0, 0);
-          }
-          for (const [i, p] of some.entries()) made[at * 5 + 1 + i] = p + 1;
-          last.set(key, at);
-        }
-        return at;
-      };
-      // How round it is there: how much the hairs of two neighbours spread, for the way between them.
-      const bend = (a, b) => {
-        const p = (first + a) * ROW;
-        const q = (first + b) * ROW;
-        let long = 0;
-        let turn = 0;
-        for (let i = 0; i < 3; i++) {
-          const step = knots[p + i] - knots[q + i];
-          long += step * step;
-          turn += step * (knots[p + 4 + i] - knots[q + 4 + i]);
-        }
-        if (long < 1e-4) return;
-        for (const at of [p, q]) {
-          knots[at + 18] += turn / long;
-          knots[at + 19]++;
-        }
-      };
-      const triangle = (a, b, c) => {
-        if (a === b || b === c || a === c) return;
-        bend(a, b);
-        bend(b, c);
-        bend(c, a);
-        if (hidden[a] && hidden[b] && hidden[c]) return;
-        const reach = 0.6 * Math.sqrt(Math.max(across(a, b), across(b, c), across(c, a))) + 0.4;
-        const some = visible(a, b, c, reach);
-        const [k, l, m] = [
-          [a, b, c],
-          [b, c, a],
-          [c, a, b],
-        ].reduce((best, one) => (last.has(`${one[2]} ${some}`) ? one : best));
-        const end = lastOf(m, some);
-        corners.push(cornerOf(k), cornerOf(l), end);
-      };
-      const across = (a, b) => {
-        const p = (first + a) * ROW;
-        const q = (first + b) * ROW;
-        return (knots[p] - knots[q]) ** 2 + (knots[p + 1] - knots[q + 1]) ** 2 + (knots[p + 2] - knots[q + 2]) ** 2;
-      };
-      for (let i = 0; i < squares.length; i += 4) {
-        const a = now[squares[i]];
-        const b = now[squares[i + 1]];
-        const c = now[squares[i + 2]];
-        const d = now[squares[i + 3]];
-        if (across(a, c) < across(b, d)) {
-          triangle(a, b, c);
-          triangle(a, c, d);
-        } else {
-          triangle(a, b, d);
-          triangle(b, c, d);
-        }
-        if (i % 2048 === 2044) yield;
-      }
-    }
-
-    // Around a corner the hairs come together, and a net over their tips would fold: there it stays lower.
-    const tip = [new Float64Array(3), new Float64Array(3), new Float64Array(3)];
-    const facing = (n, high) => {
-      const [a, b, c] = tip;
-      for (let i = 0; i < 3; i++) {
-        const at = made[corners[n + i] * 5] * ROW;
-        const long = high * knots[at + 3] * knots[at + 20];
-        for (let j = 0; j < 3; j++) tip[i][j] = knots[at + j] + knots[at + 4 + j] * long;
-      }
-      const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
-      return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-    };
     for (let round = 0; round < 4; round++) {
-      for (let n = 0; n < corners.length; n += 3) {
-        const [ax, ay, az] = facing(n, 0);
-        const [bx, by, bz] = facing(n, 1);
-        if (ax * bx + ay * by + az * bz > 0.15 * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) continue;
-        for (let i = 0; i < 3; i++) knots[made[corners[n + i] * 5] * ROW + 20] *= 0.6;
-      }
+      unfold(cloth);
       yield;
     }
-    // As the graphics chip wants it, see `KNOT`.
-    const total = made.length / 5;
-    const net = new ArrayBuffer(total * KNOT);
-    const words = new Int16Array(net);
-    const bytes = new Uint8Array(net);
-    for (let i = 0; i < total; i++) {
-      const row = made[i * 5] * ROW;
-      for (let j = 0; j < 8; j++) words[(i * KNOT) / 2 + j] = Math.round(knots[row + j] * (j < 4 ? 200 : 32767));
-      const at = i * KNOT;
-      for (let j = 0; j < 8; j++) bytes[at + 16 + j] = Math.round(knots[row + 8 + j] * 255);
-      for (let j = 0; j < 4; j++) bytes[at + 24 + j] = made[i * 5 + 1 + j];
-      bytes[at + 28] = knots[row + 16];
-      bytes[at + 29] = Math.round(knots[row + 20] * 255);
-      bytes[at + 30] = Math.round(knots[row + 17] * 255);
-      bytes[at + 31] = knots[row + 29] * 255;
-      for (let j = 0; j < 8; j++) bytes[at + 32 + j] = Math.round(knots[row + 21 + j] * 255);
-    }
+    const net = packed(cloth);
     yield;
-    // From the back to the front, and once more the other way round: hair is seen through, so what is behind it has to
-    // be there already.
-    const depth = (n) =>
-      knots[made[corners[n] * 5] * ROW + 2] +
-      knots[made[corners[n + 1] * 5] * ROW + 2] +
-      knots[made[corners[n + 2] * 5] * ROW + 2];
-    const steps = Array.from({ length: 128 }, () => []);
-    for (let n = 0; n < corners.length; n += 3) steps[clamp(Math.round(depth(n) / 6) + 64, 0, 127)].push(n);
+    const back = sorted(cloth);
     yield;
-    // Where two things meet the eye may look past one through its hair and never leave it before the other: there the
-    // skin is drawn as well. It is what is around every corner.
-    const near = new Uint8Array(many);
-    for (let i = 0; i < many; i++) near[i] = knots[i * ROW + 18] < -0.02 * (knots[i * ROW + 19] || 1) ? 1 : 0;
-    const under = [];
-    for (let round = 0; round < 3; round++) {
-      const grown = near.slice();
-      for (let n = 0; n < corners.length; n += 3) {
-        const [a, b, c] = [0, 1, 2].map((i) => made[corners[n + i] * 5]);
-        if (!near[a] && !near[b] && !near[c]) continue;
-        grown[a] = grown[b] = grown[c] = 1;
-        if (round === 2) under.push(n);
-      }
-      near.set(grown);
-      yield;
-    }
-    const order = new Uint16Array(corners.length * 2 + under.length * 3);
-    for (const [n, from] of steps.flat().entries())
-      for (let i = 0; i < 3; i++) order[n * 3 + i] = order[corners.length * 2 - n * 3 - 3 + i] = corners[from + i];
-    for (const [n, from] of under.entries())
-      for (let i = 0; i < 3; i++) order[corners.length * 2 + n * 3 + i] = corners[from + i];
-    return { net, order, many: corners.length, parts };
+    const under = yield* aroundCorners(cloth);
+    return { net, order: orderOf(cloth, back, under), many: cloth.corners.length, parts };
   };
 };

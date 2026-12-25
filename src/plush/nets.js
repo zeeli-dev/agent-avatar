@@ -79,8 +79,11 @@ export const floorOf = (gl, across) => {
   return { net, across, many: order.length };
 };
 
-/** Everybody who is sewn, as long as the graphics chip does not forget them. */
-export const wardrobe = (gl) => {
+/**
+ * Everybody who is sewn, as long as the graphics chip does not forget them. `better` is called when pictures that were
+ * drawn from a lighter net than they should can be drawn anew.
+ */
+export const wardrobe = (gl, better) => {
   const sewn = new Map(); // name and grade -> its net
   const orders = new Map(); // the same -> who is being sewn
   const wished = new Map(); // the same -> somebody who is waited for, but not ordered yet
@@ -93,64 +96,66 @@ export const wardrobe = (gl) => {
     for (const one of buffers) gl.deleteBuffer(one);
     sewn.delete(name);
   };
-  const keep = (name, { knots, order, many, lists, inks, shapes }) => {
+  const keep = (name, urgent, { knots, order, many, lists, inks, shapes }) => {
     orders.delete(name);
     if (sewn.has(name)) return;
-    sewn.set(name, {
-      ...netOf(gl, knots, order),
-      many,
-      under: order.length - 2 * many,
-      parts: partsOf(gl, lists),
-      inks,
-      shapes,
-    });
+    const under = order.length - 2 * many;
+    sewn.set(name, { ...netOf(gl, knots, order), many, under, parts: partsOf(gl, lists), inks, shapes });
     if (sewn.size > KEPT) forget(sewn.keys().next().value);
+    if (!urgent) better();
   };
-  const ask = (character, grade) => {
+  const ask = (character, grade, urgent) => {
     const name = nameOf(character, grade);
     wished.delete(name);
-    if (!orders.has(name))
-      orders.set(
-        name,
-        order(character, cellFor(character, GRADES[grade]), GRADES[grade], (made) => keep(name, made)),
-      );
+    if (!orders.has(name)) {
+      const care = GRADES[grade];
+      const done = (made) => keep(name, urgent, made);
+      orders.set(name, order(character, cellFor(character, care), care, { urgent, done }));
+    }
     return orders.get(name);
   };
+  /** The best there is for a grade: the right one, else a finer one, else a lighter one. */
+  const nearest = (character, grade) => [grade, 3, 2, 1, 0].find((one) => sewn.has(nameOf(character, one)));
 
-  /** Whether somebody is sewn for pictures of a size. Whoever is not is wished for. */
-  const has = (character, size) => {
-    const grade = gradeOf(size);
-    const name = nameOf(character, grade);
-    if (sewn.has(name)) return true;
-    if (!orders.has(name)) wished.set(name, [character, grade]);
+  /** Whether somebody is sewn, in whatever size. Whoever is not is wished for. */
+  const has = (character) => {
+    if (nearest(character, 0) !== undefined) return true;
+    const name = nameOf(character, 0);
+    if (!orders.has(name)) wished.set(name, character);
     return false;
   };
-  /** Gets on with somebody for one slice, and with ordering the others. Returns whether that one is there. */
-  const meet = (character, size) => {
+  /** Orders those who are wished for, as many as there is time for; writing one down takes a moment too. */
+  const hurry = () => {
     const from = performance.now();
-    const grade = gradeOf(size);
-    const name = nameOf(character, grade);
-    if (sewn.has(name)) return true;
-    if (orders.has(name)) goOn(orders.get(name), SLICE);
-    else ask(character, grade);
-    for (const other of wished.values()) {
+    for (const character of wished.values()) {
       if (performance.now() - from > SLICE / 4) break;
-      ask(...other);
+      ask(character, 0, true);
     }
+  };
+  /**
+   * Gets on with somebody for one slice, and with ordering the others. Returns whether that one is there. The lightest
+   * net comes first, whatever size it is for: it takes a fifth of the time, and a finer one follows (see `get`).
+   */
+  const meet = (character) => {
+    if (nearest(character, 0) !== undefined) return true;
+    const name = nameOf(character, 0);
+    if (orders.has(name)) goOn(orders.get(name), SLICE);
+    else ask(character, 0, true);
+    hurry();
     return sewn.has(name);
   };
   /** Somebody's net. Without the right one there may be a finer or a lighter one; else it is sewn at once. */
   const get = (character, size) => {
     const grade = gradeOf(size);
-    const there = [grade, 3, 2, 1, 0].find((one) => sewn.has(nameOf(character, one)));
-    if (there === undefined) goOn(ask(character, grade), Infinity);
-    else if (there !== grade) ask(character, grade);
-    const name = nameOf(character, there ?? grade);
+    if (nearest(character, 0) === undefined) goOn(ask(character, 0, true), Infinity);
+    const there = nearest(character, grade);
+    if (there !== grade) ask(character, grade, false);
+    const name = nameOf(character, there);
     const net = sewn.get(name);
     // Those who were not seen for longest are the first to go.
     sewn.delete(name);
     sewn.set(name, net);
     return net;
   };
-  return { has, meet, get };
+  return { has, hurry, meet, get };
 };
