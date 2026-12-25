@@ -372,58 +372,69 @@ export const mesher = () => {
     way[2] = c / long;
     return long;
   };
-  /**
-   * How round it is, going eight ways from the tip of the hair: how the skin falls away there says how big a ball
-   * it is part of. The eye looks through the hair along one of those ways.
-   */
-  const roundAt = (all, x, y, z, [nx, ny, nz], fur, to, at) => {
-    const tall = fur * 0.96;
-    // In a corner the other side is nearer than the root, and there it is flat enough.
-    const high = Math.max(tall * 0.85, field(all, x + nx * tall, y + ny * tall, z + nz * tall));
-    const long = clamp(fur * 1.5, 2, 10);
+  const EIGHT = Array.from({ length: 8 }, (_, i) => [Math.cos((i * Math.PI) / 4), Math.sin((i * Math.PI) / 4)]);
+  const FLAT = 24; // the skin of a ball as wide as this is as good as flat
+  /** Eight ways along the skin, at right angles to `way`. The shader begins at the same one. */
+  const waysAround = ([nx, ny, nz]) => {
     const across = Math.abs(Math.fround(Math.round(ny * 32767) / 32767)) < 0.9 ? [nz, 0, -nx] : [0, -nz, ny];
     const size = Math.sqrt(across[0] * across[0] + across[1] * across[1] + across[2] * across[2]);
     const [ux, uy, uz] = [across[0] / size, across[1] / size, across[2] / size];
     const [vx, vy, vz] = [ny * uz - nz * uy, nz * ux - nx * uz, nx * uy - ny * ux];
-    for (let i = 0; i < 8; i++) {
-      const [c, s] = [Math.cos((i * Math.PI) / 4) * long, Math.sin((i * Math.PI) / 4) * long];
-      const d = field(
-        all,
-        x + nx * tall + ux * c + vx * s,
-        y + ny * tall + uy * c + vy * s,
-        z + nz * tall + uz * c + vz * s,
-      );
-      const wide = (high * high + long * long - d * d) / (2 * Math.max(d - high, 1e-3));
+    return EIGHT.map(([c, s]) => [ux * c + vx * s, uy * c + vy * s, uz * c + vz * s]);
+  };
+  /**
+   * How much further than past a ball the eye goes on through the hair, looking down as steep as `sin`: behind a sharp
+   * edge it may go on flat. `most` is the most of that where the skin does not rise again.
+   */
+  const goesOn = (over, tall, high, wide, sin, most) => {
+    const fall = (wide + high) * sin;
+    const cos = Math.sqrt(1 - sin * sin);
+    const step = high * 0.75;
+    for (let n = 0; n < 8; n++) {
+      const r = fall * 2.4 + n * step;
+      const e = over(cos * r, tall - r * sin);
+      if (e > high) return Math.min((n * step) / (2 * fall), most);
+      // The skin rises there, or it is only the next thing further down.
+      if (e < 0) return Math.min((8 * step) / (2 * fall), r * sin < tall ? 3 : 0.45);
+    }
+    return Math.min((8 * step) / (2 * fall), most);
+  };
+  /**
+   * How round it is, going eight ways from the tip of the hair: how the skin falls away there says how big a ball
+   * it is part of. The eye looks through the hair along one of those ways.
+   */
+  const roundAt = (all, x, y, z, way, fur, to, at) => {
+    const [nx, ny, nz] = way;
+    const tall = fur * 0.96;
+    const overs = waysAround(way).map(
+      ([gx, gy, gz]) =>
+        (far, up) =>
+          field(all, x + nx * up + gx * far, y + ny * up + gy * far, z + nz * up + gz * far),
+    );
+    // In a corner the other side is nearer than the root, and there it is flat enough.
+    const high = Math.max(tall * 0.85, overs[0](0, tall));
+    const long = clamp(fur * 1.5, 2, 10);
+    const away = overs.map((over) => over(long, tall));
+    const ball = (d, far) => (d > high ? (high * high + far * far - d * d) / (2 * (d - high)) : 1e4);
+    const wides = away.map((d, i) => {
+      const wide = ball(d, long);
+      if (wide > FLAT * 3) return wide;
+      // Right behind a round edge it may be flat, and a ball looks the same from further away.
+      const beyond = overs[i](long * 2.5, tall);
+      return beyond > high ? Math.max(wide, ball(beyond, long * 2.5)) : wide;
+    });
+    // Long hair is never so even that it ends like a wall.
+    const least = (d) => (fur > 6 ? 0.05 : d < high - 0.15 ? 0 : d < high + 0.01 ? 0.004 : 0.015);
+    for (const [i, wide] of wides.entries()) {
       let further = 0;
-      // Behind a sharp edge it may go on flat, and the eye goes on through the hair there, further than past a ball.
-      const step = high * 0.75;
-      for (let sin = 0.12; sin < 0.8 && fur > 0.8 && wide < 24; sin += 0.2) {
-        const cos = Math.sqrt(1 - sin * sin) / long;
+      const ends = fur < 1.5 || wides[(i + 4) % 8] > FLAT; // short, or flat up to an edge
+      for (let sin = 0.12; sin < 0.8 && fur > 0.8 && wide < FLAT; sin += 0.2) {
         const fall = (wide + high) * sin;
-        const [gx, gy, gz] = [ux * c + vx * s, uy * c + vy * s, uz * c + vz * s];
         if (fall * fall > high * (high + 2 * wide)) break;
-        const past = fall * 2.4;
-        let n = 0;
-        let most = fur < 1.5 || (wide < 14 && sin > 0.3) ? 3 : 0;
-        for (; n < 8; n++) {
-          const r = past + n * step;
-          const e = field(
-            all,
-            x + nx * (tall - r * sin) + gx * cos * r,
-            y + ny * (tall - r * sin) + gy * cos * r,
-            z + nz * (tall - r * sin) + gz * cos * r,
-          );
-          if (e > high) break;
-          if (e < 0) {
-            most ||= r * sin < tall ? 3 : 0.45; // whether the skin rises there
-            n = 8;
-          }
-        }
-        if (n) further = Math.max(further, Math.min((n * step) / (2 * fall), most));
+        const most = ends || (wide < 14 && sin > 0.3) ? 3 : 0.5;
+        further = Math.max(further, goesOn(overs[i], tall, high, wide, sin, most));
       }
-      // Long hair is never so even that it ends like a wall.
-      const flat = fur > 6 ? 0.05 : d < high - 0.15 ? 0 : 0.015;
-      to[at + i] = Math.sqrt(clamp(2 / (Math.max(wide, 2) * (1 + further * further * 6)), flat, 1));
+      to[at + i] = Math.sqrt(clamp(2 / (Math.max(wide, 2) * (1 + further * further * 6)), least(away[i]), 1));
     }
   };
   const AROUND = [1, -1].flatMap((s) => [
@@ -485,6 +496,7 @@ export const mesher = () => {
         const all = [group[0][0], 0, 0, 0, 0, 0, 0, 0, 0, 0];
         for (const one of group) {
           for (let i = 1; i < 9; i++) all[i] += one[i];
+          all[5] = Math.max(all[5] - one[5], one[5]);
           all[9] = Math.max(all[9], one[9]);
         }
         const [, many, x, y, z, seam, px, py, pz] = all;
@@ -499,7 +511,7 @@ export const mesher = () => {
           all[9] = Math.max(all[9], Math.abs(over) + one[9]);
         }
         const bent = 0.87 * long * Math.sqrt(Math.max(1 - size / many, 0));
-        if (bent < loose && all[9] < loose * 2 && (!seam || long <= rough) && shift < 5) {
+        if (bent < loose && all[9] < loose * 2 && long * seam <= rough && shift < 5) {
           for (const one of group) if (one !== group[0]) now[one[0]] = all[0];
           left.push(all);
         } else for (const one of group) kept.push(one[0]);
@@ -656,12 +668,17 @@ export const mesher = () => {
     };
   };
 
-  /** Whether two things meet around a point, or long hair and short: there the net has to be fine. */
-  const folds = (near, close, reach) => {
+  /**
+   * How fine the net has to be around a point: 1 where two things meet, or long hair and short, a half where only the
+   * colour changes. A big triangle that lies flat but ends at an edge would look round all over.
+   */
+  const fold = (near, close, reach) => {
     const there = near.filter((p) => p.op !== 1 && close[p.index] > -reach);
-    return there.some(({ stuff, op, fur }) =>
+    if (there.every((p) => p.stuff === there[0].stuff)) return 0;
+    const deep = there.some(({ stuff, op, fur }) =>
       there.some((p) => p.stuff !== stuff && ((!op && !p.op) || Math.abs(p.fur - fur) > 1.5)),
     );
+    return deep ? 1 : 0.5;
   };
 
   /** One net: the body, or a limb. */
@@ -674,7 +691,7 @@ export const mesher = () => {
     const scores = new Float32Array(count);
     const close = new Float32Array(most);
     const way = [0, 0, 0];
-    const seams = new Uint8Array(rough.cells.length);
+    const seams = new Float32Array(rough.cells.length);
     const plain = new Map(); // whether a block is made of one stuff only
     for (const [near] of blocks)
       plain.set(
@@ -685,7 +702,7 @@ export const mesher = () => {
       if (plain.get(rough.owners[n])) continue;
       const [x, y, z] = [rough.spots[n * 3], rough.spots[n * 3 + 1], rough.spots[n * 3 + 2]];
       stuffsAt(rough.owners[n], x, y, z, way, 0, scores, close);
-      seams[n] = folds(rough.owners[n], close, cell * 1.1);
+      seams[n] = fold(rough.owners[n], close, cell * 1.1);
       if (n % 256 === 255) yield;
     }
     const { now, kept } = joined(rough, seams, grid, care);
@@ -809,7 +826,9 @@ export const mesher = () => {
         // In a corner there is no way past the hair.
         knots[at + 18] = leans ? -1e6 : 0;
         if (fur > 0.4) {
-          const about = list.filter((p) => !p.op && Math.hypot(x - p.mx, y - p.my, z - p.mz) < p.round + fur * 2 + 5);
+          const about = list.filter(
+            (p) => p.op !== 2 && Math.hypot(x - p.mx, y - p.my, z - p.mz) < p.round + fur * 2 + 5,
+          );
           roundAt(about, x, y, z, way, fur, knots, at + 21);
         }
         knots[at + 20] = 0.96;
@@ -847,7 +866,11 @@ export const mesher = () => {
       };
       const visible = (a, b, c, reach) => {
         const found = [];
-        for (let p = 0; p < all; p++) {
+        const least = (p) => Math.min(seen[a * all + p], seen[b * all + p], seen[c * all + p]);
+        // Paint that covers all of it hides what is painted under it, and the skin unless something else is sewn on.
+        let from = all - 1;
+        while (from > 0 && !(parts[from].op === 2 && least(from) > reach)) from--;
+        for (let p = from; p < all; p++) {
           const most = Math.max(seen[a * all + p], seen[b * all + p], seen[c * all + p]);
           if (most > -reach - parts[p].rough / 2) found.push([most, p]);
         }
