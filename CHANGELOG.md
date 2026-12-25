@@ -16,7 +16,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - How much avatars take follows the time of the graphics chip and of the page's own thread, not only the time between frames. Under pressure there are fewer pictures of who only breathes, then simpler pictures, then fewer of everything, then small idle ones stand still. Phones start in the middle and earn more.
 - Pictures are drawn as often as something moves far enough to be seen, so small avatars take fewer.
 - Among eight or more, idle avatars under 64px stand still between two moments, and the moments take turns.
-- Working out a movement takes a tenth of the time it did, and makes hardly any garbage. Where an avatar is on the page is asked a few times a second at most, and never while it scrolls.
+- Working out a movement takes a third of the time it did, and makes less than half the garbage. Where an avatar is on the page is asked a few times a second at most, and never while it scrolls.
 - Badges fade from one state to the next instead of blending their colours, which only takes `opacity` and `transform`. Sparkles stop after ten rounds, and nothing repeats off screen.
 
 ### Fixed
