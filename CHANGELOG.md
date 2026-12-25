@@ -7,9 +7,9 @@ All notable changes to this project are documented here. The format follows [Kee
 ### Changed
 
 - The toys are drawn as triangles instead of being searched for along every pixel's line of sight. It is the same fur, felt, wool and knit in the same light, for a fraction of the work of the graphics chip.
-- Every character is sewn once for each of three sizes of picture, in the background, and shared by everybody who looks like that for as long as the page lives.
+- Every character is sewn in the background and shared by everybody who looks like that for as long as the page lives. A light net comes first, so that there is a picture soon; a finer one for the size of the picture takes its place moments later.
 - The sewing is done by up to two workers made from a `blob:` address. A page whose security policy has no `worker-src blob:` needs no change: there the page sews by itself, a little at a time.
-- The size budget is 86 kB gzipped, up from 68: what sews the characters now comes with the package.
+- The size budget is 91 kB gzipped, up from 68: what sews the characters now comes with the package.
 
 ## [0.9.0] - 2026-12-24
 

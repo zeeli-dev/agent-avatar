@@ -270,7 +270,7 @@ vec3 inkAt(float v){vec3 c=ramp(ink,v);return ink2By>0.?mix(c,ramp(ink2,v),ink2B
 vec3 cheeks(vec3 c,vec3 p,float v,float front){
   if(p.z<0.||vWay.z<0.||uCheek.w<=0.)return c;
   float side;vec2 e=eyeAt(p.xy,side)-vec2(uLook.w>.5?(p.x<uEyes.x?-18.:18.):side*8.*uEyes.w,11.5*uEyes.w);
-  return mix(c,uCheek.rgb*clamp(.80+.34*v,.72,1.12),uCheek.w*smoothstep(1.,.25,length(e/vec2(7.4,5.2)/sqrt(uEyes.w)))*(1.-front)*smoothstep(.05,.45,vWay.z));}
+  return mix(c,uCheek.rgb*clamp(.80+.34*v,.72,1.12),uCheek.w*smoothstep(1.,.25,length(e/vec2(7.4,5.2)/sqrt(uEyes.w)))*(1.-front)*smoothstep(.05,.45,vWay.z-vOver.x*.03));}
 // Wool winds this way and that.
 vec3 curls(vec3 p){return(vec3(textureLod(uNoise,p*.07,0.).gb,textureLod(uNoise,p*.07+.4,0.).g).xzy-.5)*7.;}
 `;
@@ -321,7 +321,11 @@ void main(){
   float way=open_>0.?high*(up+wide)/(fall+sqrt(open_)):2.*fall;
   vec3 along=sight-n*dot(n,sight),look=n*steep+along*sqrt((1.-min(steep*steep,1.))/max(dot(along,along),1e-4));
   vec3 from_=n*up,mid=vAt-n*wide,p=from_-look*min(way,fall);float low=length(p)-wide;p=mid+p-n*low;
-  float front=0.,edge=99.,ee=99.,a=0.;vec3 col=vec3(0);bool face=nearFace(p)&&vWay.z>-.1;vec2 q=p.xy;
+  float front=0.,edge=99.,ee=99.,a=0.;vec3 col=vec3(0);
+  // The face is no part of long hair that stands up beside it, seen from behind or against what is further away.
+  bool face=nearFace(p)&&vWay.z>-.1&&(sight.z>0.||full<2.)&&(open_>0.||high<1.5||vOver.y<.13);
+  // Where the way is long it is only roughly known where it ends.
+  vec2 q=vAt.xy+(p.xy-vAt.xy)*min(1.,(2.3*high+.5)/max(length(p-vAt),1e-3));
   stuffAt(vAt,vAt+n*high*.94,high*.94);
   if(face){
     ee=eyeEdge(q);

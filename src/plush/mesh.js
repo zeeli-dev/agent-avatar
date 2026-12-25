@@ -131,9 +131,9 @@ export const mesher = () => {
     }
     return d;
   };
-  /** The way out of a list at a point, and how far out it is there: [x, y, z, distance]. */
+  /** The way out of a list at a point, how far out it is there, and how fast that grows: [x, y, z, distance, 1]. */
   const slope = (list, x, y, z, to) => {
-    const e = 0.35;
+    const e = 0.7;
     const a = field(list, x + e, y - e, z - e);
     const b = field(list, x - e, y + e, z - e);
     const c = field(list, x - e, y - e, z + e);
@@ -146,6 +146,7 @@ export const mesher = () => {
     to[1] = gy / long;
     to[2] = gz / long;
     to[3] = (a + b + c + d) / 4;
+    to[4] = long / (4 * e);
   };
 
   // --- The net ---
@@ -432,13 +433,13 @@ export const mesher = () => {
     return LEVEL * (1 - Math.min(far / FAR, 0.75));
   };
   /**
-   * How round it looks along one way, where the skin falls away by `fall`. Long hair is never so even that it ends
-   * like a wall.
+   * How round it looks along one way, where the skin falls away by `fall`. Long hair is never so even that it looks
+   * flat.
    */
   const roundness = (over, tall, high, fall, wide) => {
     const further = tall > 0.77 && wide < FLAT * 6 ? furthest(over, tall, high, wide) : 0;
     const round = Math.sqrt(2 / (Math.max(wide, 2) * (1 + further * further * 6)));
-    if (tall > 5.76) return clamp(round, 0.224, 1);
+    if (tall > 5.76) return clamp(round, LEVEL, 1);
     if (fall < -0.15) return clamp(round, 0, 1);
     if (further > 1) return Math.min(round, LEVEL / 4);
     const level = wide > FLAT * 3 ? levelOf(over, tall, high) : LEVEL;
@@ -782,12 +783,20 @@ export const mesher = () => {
     }
   };
 
-  const way = [0, 0, 0, 0];
-  const other = [0, 0, 0, 0];
+  const way = [0, 0, 0, 0, 0];
+  const other = [0, 0, 0, 0, 0];
   const light = new Float32Array(9);
   /** Puts a knot right onto the skin, and finds the way out of it. */
   const onSkin = (near, [x, y, z]) => {
     slope(near, x, y, z, way);
+    // Between the two sides of a thin rim the skin is not the nearest one, but where they meet, or the rim is uneven.
+    for (let n = 0; n < 4 && way[4] < 0.8 && way[3] < -0.02; n++) {
+      const by = Math.max(way[3] / Math.max(way[4], 0.2), -1);
+      x -= way[0] * by;
+      y -= way[1] * by;
+      z -= way[2] * by;
+      slope(near, x, y, z, way);
+    }
     const rest = field(near, x - way[0] * way[3], y - way[1] * way[3], z - way[2] * way[3]);
     const by = way[3] + rest;
     return [x - way[0] * by, y - way[1] * by, z - way[2] * by];
@@ -1009,7 +1018,7 @@ export const mesher = () => {
       const [ax, ay, az] = facing(cloth, n, 0);
       const [bx, by, bz] = facing(cloth, n, 1);
       if (ax * bx + ay * by + az * bz > 0.15 * Math.hypot(ax, ay, az) * Math.hypot(bx, by, bz)) continue;
-      for (let i = 0; i < 3; i++) knots[made[corners[n + i] * MADE] * ROW + OVER] *= 0.6;
+      for (let i = 0; i < 3; i++) knots[made[corners[n + i] * MADE] * ROW + OVER] *= 0.85;
     }
   };
   /** The knots as the graphics chip wants them, see `KNOT`. */
@@ -1043,8 +1052,8 @@ export const mesher = () => {
     return steps.flat();
   };
   /**
-   * Where two things meet the eye may look past one through its hair and never leave it before the other: there the
-   * skin is drawn as well. It is what is around every corner.
+   * Where two things meet the eye may look past one through its hair and never leave it before the other, and long hair
+   * is thin where it ends: there the skin is drawn as well. It is what is around every corner, and under long hair.
    */
   function* aroundCorners({ knots, many, made, corners }) {
     const near = new Uint8Array(many);
@@ -1052,20 +1061,18 @@ export const mesher = () => {
       const [turn, times] = [knots[i * ROW + BEND], knots[i * ROW + BEND + 1]];
       near[i] = turn < -0.02 * (times || 1) ? 1 : 0;
     }
-    let under = [];
-    for (let round = 0; round < 3; round++) {
+    const three = (n) => [made[corners[n] * MADE], made[corners[n + 1] * MADE], made[corners[n + 2] * MADE]];
+    const all = Array.from({ length: corners.length / 3 }, (_, n) => n * 3);
+    for (let round = 0; round < 2; round++) {
       const grown = near.slice();
-      under = [];
-      for (let n = 0; n < corners.length; n += 3) {
-        const [a, b, c] = [made[corners[n] * MADE], made[corners[n + 1] * MADE], made[corners[n + 2] * MADE]];
-        if (!near[a] && !near[b] && !near[c]) continue;
-        grown[a] = grown[b] = grown[c] = 1;
-        under.push(n);
+      for (const n of all) {
+        const [a, b, c] = three(n);
+        if (near[a] || near[b] || near[c]) grown[a] = grown[b] = grown[c] = 1;
       }
       near.set(grown);
       yield;
     }
-    return under;
+    return all.filter((n) => three(n).some((i) => near[i] || knots[i * ROW + FUR] > 1.5));
   }
   /** The corners in the order they are drawn: back to front, once more the other way round, and what is under them. */
   const orderOf = ({ corners }, back, under) => {

@@ -201,7 +201,7 @@ SETS.map((s) => s.title);</code></pre>
         <table>
           <tbody>
             <tr><td>One graphics context</td><td>All avatars on a page share one WebGL2 context. Each shows its picture on a canvas of its own.</td></tr>
-            <tr><td>Sewn once</td><td>A character is sewn once, in the background, as a net of triangles. Later pictures and every other avatar of the same character reuse it.</td></tr>
+            <tr><td>Sewn once</td><td>A character is sewn once, in the background, as a net of triangles: a light one for the first picture, then a finer one. Later pictures and every other avatar of the same character reuse it.</td></tr>
             <tr><td>Drawn when it moves</td><td>A new picture is drawn only when the head, the face or the fluff moved. Blinks and glances come at random moments, and nothing is drawn in between.</td></tr>
             <tr><td>A budget per frame</td><td>When many avatars move at once they take turns, so the page keeps scrolling. The budget follows the speed of the machine.</td></tr>
             <tr><td>Off screen, nothing</td><td>One shared IntersectionObserver stops avatars that scroll out of view.</td></tr>
