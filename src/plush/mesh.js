@@ -390,20 +390,20 @@ export const mesher = () => {
   };
   /**
    * How much further than past a ball the eye goes on through the hair, looking down as steep as `sin`: behind a sharp
-   * edge it may go on flat. `most` is the most of that where the skin does not rise again.
+   * edge it may go on flat, and then it is as if it never came out.
    */
-  const goesOn = (over, tall, high, wide, sin, most) => {
+  const goesOn = (over, tall, high, wide, sin) => {
     const fall = (wide + high) * sin;
     const cos = Math.sqrt(1 - sin * sin);
     const step = high * 0.75;
     for (let n = 0; n < 8; n++) {
       const r = fall * 2.4 + n * step;
       const e = over(cos * r, tall - r * sin);
-      if (e > high) return Math.min((n * step) / (2 * fall), most);
+      if (e > high) return Math.min((n * step) / (2 * fall), 3);
       // The skin rises there, or it is only the next thing further down.
       if (e < 0) return Math.min((8 * step) / (2 * fall), r * sin < tall ? 3 : 0.45);
     }
-    return Math.min((8 * step) / (2 * fall), most);
+    return 3;
   };
   /** The ball that a fall of the skin by `d` within `far` is part of, seen from `high` over it. */
   const ballOf = (d, far, high) => (d > high ? (high * high + far * far - d * d) / (2 * (d - high)) : 1e4);
@@ -414,21 +414,35 @@ export const mesher = () => {
     const beyond = over(long * 2.5, tall);
     return beyond > high ? Math.max(wide, ballOf(beyond, long * 2.5, high)) : wide;
   };
-  const furthest = (over, tall, high, wide, ends) => {
+  const furthest = (over, tall, high, wide) => {
     let further = 0;
-    for (let sin = 0.12; sin < 0.8; sin += 0.2) {
+    for (let sin = wide < FLAT ? 0.12 : 0.06; sin < 0.8; sin += sin < 0.1 ? 0.06 : 0.2) {
       const fall = (wide + high) * sin;
       if (fall * fall > high * (high + 2 * wide)) break;
-      const most = ends || (wide < 14 && sin > 0.3) ? 3 : 0.5;
-      further = Math.max(further, goesOn(over, tall, high, wide, sin, most));
+      further = Math.max(further, goesOn(over, tall, high, wide, sin));
     }
     return further;
   };
-  /** How round it has to look at least. Long hair is never so even that it ends like a wall. */
-  const leastRound = (fur, over) => {
-    if (fur > 6) return 0.05;
-    if (over < -0.15) return 0;
-    return over < 0.01 ? 0.004 : 0.015;
+  const LEVEL = 0.12; // what looks less round than this is flat, and how much less says how far it is so
+  const FAR = 48;
+  /** How round something flat has to look: the less, the further it goes on before it ends. */
+  const levelOf = (over, tall, high) => {
+    let far = 6;
+    while (far < FAR && over(far * 1.5, tall) < high + 0.1 + far * 0.09) far *= 1.5;
+    return LEVEL * (1 - Math.min(far / FAR, 0.75));
+  };
+  /**
+   * How round it looks along one way, where the skin falls away by `fall`. Long hair is never so even that it ends
+   * like a wall.
+   */
+  const roundness = (over, tall, high, fall, wide) => {
+    const further = tall > 0.77 && wide < FLAT * 6 ? furthest(over, tall, high, wide) : 0;
+    const round = Math.sqrt(2 / (Math.max(wide, 2) * (1 + further * further * 6)));
+    if (tall > 5.76) return clamp(round, 0.224, 1);
+    if (fall < -0.15) return clamp(round, 0, 1);
+    if (further > 1) return Math.min(round, LEVEL / 4);
+    const level = wide > FLAT * 3 ? levelOf(over, tall, high) : LEVEL;
+    return level < LEVEL * 0.8 ? level : clamp(round, LEVEL, 1);
   };
   /**
    * How round it is, going eight ways from the tip of the hair: how the skin falls away there says how big a ball
@@ -447,28 +461,27 @@ export const mesher = () => {
     const long = clamp(fur * 1.5, 2, 10);
     const falls = overs.map((over) => over(long, tall));
     const wides = falls.map((d, i) => wideOf(overs[i], d, long, tall, high));
-    for (const [i, wide] of wides.entries()) {
-      const ends = fur < 1.5 || wides[(i + 4) % 8] > FLAT; // short, or flat up to an edge
-      const further = fur > 0.8 && wide < FLAT ? furthest(overs[i], tall, high, wide, ends) : 0;
-      const round = 2 / (Math.max(wide, 2) * (1 + further * further * 6));
-      to[at + i] = Math.sqrt(clamp(round, leastRound(fur, falls[i] - high), 1));
-    }
+    for (const [i, wide] of wides.entries()) to[at + i] = roundness(overs[i], tall, high, falls[i] - high, wide);
   };
   const AROUND = [1, -1].flatMap((s) => [
     [s, 0, 0],
     [0, s, 0],
     [0, 0, s],
   ]);
-  /** Whether longer hair begins right beside the tip of a hair, and goes on higher than that. */
+  /**
+   * Whether longer hair begins right beside the tip of a hair, and goes on higher than that: 2 if it takes its light,
+   * 1 if only the eye does not get past it.
+   */
   const dwarfed = (all, x, y, z, [nx, ny, nz], fur) => {
     const [px, py, pz] = [x + nx * fur, y + ny * fur, z + nz * fur];
+    let most = 0;
     for (const [i, j, k] of AROUND) {
       const down = i * nx + j * ny + k * nz;
       if (Math.abs(down) > 0.75) continue;
       const [d, long] = hairAt(all, px + (i - nx * down) * 5, py + (j - ny * down) * 5, pz + (k - nz * down) * 5);
-      if (d < fur + 0.1 && long > fur * 1.4 && long - d > 0.6) return true;
+      if (d < fur + 0.8 && long > fur * 1.4 && long - d > 0.6) most = Math.max(most, d < fur + 0.1 ? 2 : 1);
     }
-    return false;
+    return most;
   };
 
   // What `joined` counts of a knot, or of several as one: which one, how many it stands for, all their ways together,
@@ -815,11 +828,11 @@ export const mesher = () => {
     const coat = fur < 2 && deep < 16 ? hairAt(body, x, y, z)[1] - fur : 0;
     return deep < (coat > 2 ? coat * 0.7 : -5);
   };
-  /** Whether there is another stuff near, with longer hair. */
-  const isDwarfed = ({ scores }, near, x, y, z, fur) => {
-    if (fur <= 0.8) return false;
+  /** The same, where there is another stuff near at all. */
+  const dwarfedBy = ({ scores }, near, x, y, z, fur) => {
+    if (fur <= 0.8) return 0;
     const best = scores.indexOf(Math.max(...scores));
-    return scores.some((v, s) => s !== best && v > scores[best] - 12) && dwarfed(near, x, y, z, way, fur);
+    return scores.some((v, s) => s !== best && v > scores[best] - 12) ? dwarfed(near, x, y, z, way, fur) : 0;
   };
   /** Looks around at a knot and writes down all there is to know there. Returns whether it is hidden. */
   const dress = (cloth, piece, near, spot) => {
@@ -842,10 +855,11 @@ export const mesher = () => {
     // In a corner there is no way past the hair.
     knots[at + BEND] = leans ? -1e6 : 0;
     knots[at + OVER] = 0.96;
-    if (isDwarfed(cloth, near, x, y, z, fur)) {
+    const beside = dwarfedBy(cloth, near, x, y, z, fur);
+    if (beside) {
       // Beside longer hair there is no looking out again, and what is short there stands in its shade.
       knots[at + DWARFED] = 1;
-      if (fur < 2) knots[at + LIGHT] *= 0.65;
+      if (beside > 1 && fur < 2) knots[at + LIGHT] *= 0.65;
     } else if (fur > 0.4) {
       const about = list.filter((p) => p.op !== 2 && closeTo(p, x, y, z, fur * 2 + 5));
       roundAt(about, x, y, z, way, fur, knots, at + ROUND);

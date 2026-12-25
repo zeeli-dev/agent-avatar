@@ -250,7 +250,9 @@ float lockAt(vec3 p,float full){return texture(uNoise,p*mat3(.8,.36,.48,-.6,.48,
 int ink,ink2,mat;float ink2By,own;
 void stuffAt(vec3 root,vec3 tip,float high){
   vec4 about=uStuff[int(vParts.x)-1];ink=int(about.x)%16;mat=int(about.x)/16;ink2By=0.;own=about.z;if(vParts.y==0u)return;
-  vec4 score=vec4(-12),stuff=vec4(-1,-2,-3,-4);vec4 ragged=vec4(0),furs=vec4(0);float best=24.;
+  vec4 score=vec4(-12),stuff=vec4(-1,-2,-3,-4);vec4 ragged=vec4(0),furs=vec4(0);
+  // Paint that comes first has skin under it, which is as far away as the hair is high.
+  float best=about.y>.5?high:24.;
   for(int i=0;i<4&&vParts[i]>0u;i++){
     int k=int(vParts[i])-1;about=uStuff[k];float won;stuff[i]=about.x;ragged[i]=about.w;furs[i]=about.z;
     if(about.y>.5)won=.3+high*.1-part(k,root);
@@ -311,9 +313,14 @@ void main(){
   // From here the eye looks down through the hair, and the skin under it is part of a ball, wide from its middle.
   // The way ends at the skin, or past something round where it comes out of the hair again. Where the skin rises the
   // eye goes down to it soon, however flat it looks along.
-  float wide=2./max(vOver.y*vOver.y,.006),up=wide+high,steep=max(dot(n,sight),.04+.36*max(vOver.z,1.-smoothstep(0.,.12,vOver.y))),fall=steep*up,open_=fall*fall-high*(up+wide);
+  float wide=2./max(vOver.y*vOver.y,.006),up=wide+high,sees=max(dot(n,sight),0.),
+    // How deep it comes into the hair before something flat ends.
+    deep=48.*max(1.-vOver.y/.12,0.)*sees/max(high,.4),
+    flat_=max(smoothstep(.15,.5,deep),smoothstep(.02,0.,vOver.y)),steep=max(sees,.04+.36*max(vOver.z,flat_)),
+    tips=(1.-vOver.z)*clamp((steep-sees)*8.,0.,1.),fall=steep*up,open_=fall*fall-high*(up+wide);
   float way=open_>0.?high*(up+wide)/(fall+sqrt(open_)):2.*fall;
-  vec3 from_=n*up,mid=vAt-n*wide,p=from_-sight*min(way,fall);float low=length(p)-wide;p=mid+p-n*low;
+  vec3 along=sight-n*dot(n,sight),look=n*steep+along*sqrt((1.-min(steep*steep,1.))/max(dot(along,along),1e-4));
+  vec3 from_=n*up,mid=vAt-n*wide,p=from_-look*min(way,fall);float low=length(p)-wide;p=mid+p-n*low;
   float front=0.,edge=99.,ee=99.,a=0.;vec3 col=vec3(0);bool face=nearFace(p)&&vWay.z>-.1;vec2 q=p.xy;
   stuffAt(vAt,vAt+n*high*.94,high*.94);
   if(face){
@@ -349,8 +356,8 @@ void main(){
         float s=from-.8*step_+.35*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
         for(float i=0.;i<many&&s<way&&a<.96;i++){
           float long1=step_*(1.+grows*i),thick=long1*(mat==1?3.4:3.);s+=long1;if(s>way)break;
-          vec3 at=from_-sight*s;float far=length(at);
-          if(long_&&s>next){now=then;next=s+2.;vec3 on=from_-sight*next;then=textureLod(uNoise,(mid+on-n*(length(on)-wide))*size,0.).gb;}
+          vec3 at=from_-look*s;float far=length(at);
+          if(long_&&s>next){now=then;next=s+2.;vec3 on=from_-look*next;then=textureLod(uNoise,(mid+on-n*(length(on)-wide))*size,0.).gb;}
           vec2 tufts=long_?mix(then,now,(next-s)*.5):soft.gb+softer.gb*s;float tuft=tufts.x,hh=max(far-wide,0.)/(reach*mix(.62,1.,smoothstep(.25,.75,tuft)));if(hh>1.)continue;
           vec3 out_=at/far,down=vec3(0,.55,0)+uTrail.xyz+vec3(tufts-.5,0.)*2.4,lay=(down-out_*dot(down,out_))*full*(mat==1?.25:.42);
           if(mat==1)curl=curls(mid+at);
@@ -359,8 +366,8 @@ void main(){
           if(mat==2)dens=max(dens,.3*(1.-hh));
           // Tips let light through, so the outline stays soft.
           float al=(1.-a)*(1.-exp(-dens*thick))*mix(1.,.72,hh);
-          float tone=(hair.a-.5)*.26*(1.-calm)+(tuft-.5)*.34,deep=mix(mix(.26,.62,calm),1.,smoothstep(0.,.9,hh));
-          v+=al*(lit*deep*1.08+tone*(.35+.65*hh)*mix(.5,1.,lit)+back*.62*hh*hh-rim*max(lit,0.)*.5+hh*.05-.06);a+=al;}
+          float tone=(hair.a-.5)*.26*(1.-calm)+(tuft-.5)*.34,lies=mix(hh,1.,tips),deep=mix(mix(.26,.62,calm),1.,smoothstep(0.,.9,lies));
+          v+=al*(lit*deep*1.08+tone*(.35+.65*lies)*mix(.5,1.,lit)+back*.62*lies*lies-rim*max(lit,0.)*.5+hh*.05-.06);a+=al;}
         if(a>0.){v/=a;col=cheeks(inkAt(v),p,v,front)*a;}}}
     // Skin, thread and glass: what is under the hair, and the face.
     if(open_>0.&&a<.96){
@@ -368,7 +375,7 @@ void main(){
       if(mat==4)c=inkAt(lit*.86+grain*.05+rim*.12+pow(max(dot(reflect(-sight,n),KEY),0.),14.)*.22);
       else if(mat==3){vec3 v=p*vec3(.95,.8,.95);float st=abs(fract(v.y+abs(fract(atan(v.x-57.,v.z)*9.)-.5))-.5)*2.;
         c=inkAt(lit*.78+(st-.5)*.3+grain*.12);}
-      else c=inkAt(lit*(mat==2?.8:.5)+grain*.22+(fibre-.4)*(mat==2?.16:.1)+rim*.1);
+      else c=inkAt(lit*mix(mat==2?.8:.5,1.,tips)+grain*.22+(fibre-.4)*(mat==2?.16:.1)+rim*.1);
       if(face&&edge<px*1.5)c=lines(eyes(c,q,ee,px),q,lit,px);
       col+=(1.-a)*c;a=1.;}
     if(a<.04)discard;}
