@@ -27,15 +27,15 @@ const PATIENCE = 4000; // how long a lost graphics chip may stay away, in millis
 let gl;
 let waiting;
 let slow = false;
-let patient = false; // whether pictures are fetched only when they are done, so that the page never waits
-let owed; // what the graphics chip is not done with yet, with the fence behind it
+let patient = false; // whether pictures are fetched only once they are done
+let owed; // pictures the graphics chip is not done with, and the fence behind them
 // Who the programs are tried on.
 const NOBODY = { name: '', color: 'indigo', accent: 'indigo' };
 
 let programs;
 let making; // the programs while they compile
 let beside; // the extension that says when they are done
-let firsts = []; // what a graphics chip does slowly the first time; one of them a frame, before any picture
+let firsts = []; // what is slow the first time: one a frame, before any picture
 let noise;
 let blocks = new Map(); // character name -> { packed, parts, textures }
 
@@ -104,8 +104,7 @@ const start = () => {
   const wanted = { antialias: false, depth: false, powerPreference: 'low-power' };
   gl = canvas.getContext('webgl2', { ...wanted, failIfMajorPerformanceCaveat: true });
   if (!gl) {
-    // No graphics chip: still a picture, drawn when something changes and not in between. It stays on the canvas
-    // until it is fetched.
+    // No graphics chip: a still picture that stays on the canvas until it is fetched.
     slow = patient = true;
     gl = canvas.getContext('webgl2', { ...wanted, preserveDrawingBuffer: true });
   }
@@ -137,7 +136,7 @@ const prepare = () => {
   gl.bindVertexArray(gl.createVertexArray());
   if (!slow) compile();
 };
-// Without a graphics chip there is one program for all sizes, and none before there is somebody to draw.
+// Without a graphics chip there is one program for all sizes, made for the first picture.
 const compile = () => {
   making = [NOISE, BAKE, DRAW, ...(slow ? [] : [SMALL])].map(begin);
 };
@@ -159,12 +158,13 @@ const collect = () => {
       clouds.at,
     );
   };
-  // Every program is finished only by its first use, however small, and the whole page waits for that.
+  // The first use of a program finishes it, and the whole page waits for that.
   const dot = (size) => () => drawOne({ character: NOBODY, pose: { zoom: 1 }, size, wide: 1, px: 1, x: 0, y: 0 });
-  const bakeNobody = () => bake(NOBODY.name, pack([]), { limbs: [], of: [], reach: [] });
-  // Without a graphics chip the pictures themselves are the wait.
   if (slow) makeNoise();
-  else firsts = [makeNoise, bakeNobody, dot(HAIRLESS), dot(1), () => forget(NOBODY.name)];
+  else {
+    const bakeNobody = () => bake('', pack([]), { limbs: [], of: [], reach: [] });
+    firsts = [makeNoise, bakeNobody, dot(HAIRLESS), dot(1), () => forget('')];
+  }
 };
 
 const onBack = new Set();
@@ -187,12 +187,12 @@ export const able = () => {
   if (gl === undefined) start();
   return gl !== null;
 };
-/** Sends off everything asked for so far. `jobs` are the pictures in it, for when it is done. */
+/** Sends off everything asked for so far, with the pictures in it. */
 const send = (jobs) => {
   owed = { jobs, fence: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
   gl.flush();
 };
-/** Whether the graphics chip is still at it. Hands the pictures over once they are done. */
+/** Whether the graphics chip is still at it; its pictures are handed over once done. */
 export const busy = () => {
   if (!owed) return false;
   if (gl.getSyncParameter(owed.fence, gl.SYNC_STATUS) !== gl.SIGNALED) return true;
@@ -213,17 +213,14 @@ export const ready = () => {
       giveUp(error);
     }
   } else if (firsts.length) {
-    // Sent off at once: what waits in line would all happen together with the first picture.
+    // Sent off at once, or all of it would happen with the first picture.
     firsts.shift()();
     send([]);
   }
   return !!programs && !firsts.length && !owed;
 };
 let soon;
-/**
- * Gets everything ready before there is anybody to draw, a step a frame, and says whether pictures can move here.
- * A page asks for this while nothing on it moves: the first use of a program holds up the whole page.
- */
+/** Gets everything ready, a step a frame, and says whether pictures can move here. */
 export const getReady = () => {
   soon ??= new Promise((done) => {
     const look = () => {
@@ -416,11 +413,8 @@ export const draw = (jobs) => {
   if (gl.canvas.height < h) gl.canvas.height = h;
   gl.disable(gl.BLEND);
   for (const job of jobs) drawOne(job);
-  if (!patient) {
-    handOver(jobs);
-    return;
-  }
-  send(jobs);
+  if (patient) send(jobs);
+  else handOver(jobs);
 };
 const handOver = (jobs) => {
   // Lost while it drew: what the page shows stays.
