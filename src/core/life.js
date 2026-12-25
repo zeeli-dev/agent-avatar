@@ -57,7 +57,10 @@ const toggle = (root, name, on) => {
 };
 
 export class Life {
+  /** @type {Body | undefined} */
   #body;
+  /** Its face, once it had a turn. @type {Faces | undefined} */
+  face;
   /** The avatar's picture, who it shows, and how big it is on the page. */
   constructor(root, canvas) {
     this.root = root;
@@ -134,13 +137,19 @@ export class Life {
   next({ plan }, slow) {
     if (this.wait) return this.wait;
     if (this.hurries || !this.drawn) return 0;
-    const { lively, state, rate, body } = this;
-    const acts = this.finger || this.doing || this.melts || body.airborne;
-    const least = acts ? rate / 2 : (LEAST[state] ?? FEW);
-    const needed = Math.max(Math.min(least, rate), Math.min(rate, (body.flow * this.width) / 120 / STEP));
-    const breathes = !lively && (state === 'idle' || state === 'sleeping');
-    const allowed = needed * (breathes ? plan.breath : plan.rate);
+    const allowed = this.#needed * (this.#breathes ? plan.breath : plan.rate);
     return this.moved + 1000 / (slow ? Math.min(allowed, TYPED) : allowed) - 5;
+  }
+  /** Pictures a second that show every step it makes, and no more than that. */
+  get #needed() {
+    const { rate, body } = this;
+    const acts = this.finger || this.doing || this.melts || body.airborne;
+    const least = acts ? rate / 2 : (LEAST[this.state] ?? FEW);
+    return Math.min(rate, Math.max(least, (body.flow * this.width) / 120 / STEP));
+  }
+  /** Whether it does nothing but breathe. */
+  get #breathes() {
+    return !this.lively && (this.state === 'idle' || this.state === 'sleeping');
   }
   /** The same name for everybody who looks just the same right now, or nothing for somebody who does not. */
   key(now) {
@@ -212,7 +221,7 @@ export class Life {
   expect(calm) {
     if (this.visible || !this.character || !able()) return;
     this.calm = calm;
-    loop.expect(this);
+    loop.near(this);
   }
   /** Stops what repeats in its badge, or lets it go on. */
   rest(on) {
@@ -360,22 +369,24 @@ export class Life {
   /** Finds what it looks at and where it is touched: everything it has to read from the page. */
   locate(now) {
     const { pointer, press } = this;
-    if (!pointer && !press) return;
-    if (pointer) {
-      const box = this.#place(now);
-      const x = pointer.x - box.x;
-      const y = pointer.y - box.y;
-      const far = Math.hypot(x, y) || 1;
-      const reach = Math.min(1, far / (box.width * 0.6 || 1));
-      const head = far > box.width * 2 ? Math.max(0.45, 1 - far / 1600) : 1;
-      if (box.width) this.#turn((x / far) * reach, (y / far) * reach, head);
-    }
-    if (press) {
-      const box = press.down ? this.#place(now) : { x: 0, y: 0, width: 1 };
-      const unit = 120 / (box.width || 1) / this.zoom;
-      this.body.touch((press.x - box.x) * unit, (press.y - box.y) * unit - 1, Body.away(this.width), press.down);
-    }
+    if (pointer) this.#face(pointer, this.#place(now));
+    if (press) this.#feel(press, press.down ? this.#place(now) : { x: 0, y: 0, width: 1 });
     this.pointer = this.press = undefined;
+  }
+  /** Turns to a place on the page. */
+  #face(pointer, box) {
+    if (!box.width) return;
+    const x = pointer.x - box.x;
+    const y = pointer.y - box.y;
+    const far = Math.hypot(x, y) || 1;
+    const reach = Math.min(1, far / (box.width * 0.6));
+    const head = far > box.width * 2 ? Math.max(0.45, 1 - far / 1600) : 1;
+    this.#turn((x / far) * reach, (y / far) * reach, head);
+  }
+  /** Gives way to a finger, or comes back from it. */
+  #feel(press, box) {
+    const unit = 120 / (box.width || 1) / this.zoom;
+    this.body.touch((press.x - box.x) * unit, (press.y - box.y) * unit - 1, Body.away(this.width), press.down);
   }
 
   get zoom() {
@@ -386,7 +397,7 @@ export class Life {
 
   /** What is wanted of the body now: the state, a moment on top, and where it looks. */
   #want(step, state = this.state) {
-    const { body, character, me, head, gaze } = this;
+    const { body, character, me } = this;
     const aim = wipe(this.aim);
     me.motion = character.motion;
     me.resting = character.resting;
@@ -401,16 +412,8 @@ export class Life {
       me.now = this.played;
       MOMENTS[this.doing].play(aim, this.played, me);
     }
-    const sleeps = state === 'sleeping';
-    const x = sleeps ? 0 : (gaze[0] / GAZE) * head;
-    const y = sleeps ? 0 : (gaze[1] / GAZE) * head;
-    aim.head[1] += x * HEAD[0];
-    aim.head[0] += y * HEAD[1];
-    // The body goes where the head already is.
-    const [nod, yaw] = body.head;
-    aim.body[1] += REST * (1 - Math.min(1, Math.abs(x))) + (sleeps ? 0 : (yaw.at / HEAD[0]) * CHEST[0] * Math.abs(x));
-    aim.body[0] += (nod.at / HEAD[1]) * CHEST[1] * Math.abs(y);
-    if (this.near && !sleeps) for (const side of aim.ear) side[0] += 0.22;
+    if (state === 'sleeping') aim.body[1] += REST;
+    else this.#watch(aim);
     // There is no room to come closer in a small picture.
     if (this.small) aim.z = Math.min(0, aim.z);
     body.give(aim);
@@ -418,6 +421,18 @@ export class Life {
     const nods = aim.head[0] + aim.body[0];
     aim.head[0] += BACK * Math.tanh(nods / BACK) - nods;
     return aim;
+  }
+
+  /** Turns the head to where the eyes look, and the body to where the head already is. */
+  #watch(aim) {
+    const x = (this.gaze[0] / GAZE) * this.head;
+    const y = (this.gaze[1] / GAZE) * this.head;
+    const [nod, yaw] = this.body.head;
+    aim.head[1] += x * HEAD[0];
+    aim.head[0] += y * HEAD[1];
+    aim.body[1] += REST * (1 - Math.min(1, Math.abs(x))) + (yaw.at / HEAD[0]) * CHEST[0] * Math.abs(x);
+    aim.body[0] += (nod.at / HEAD[1]) * CHEST[1] * Math.abs(y);
+    if (this.near) for (const side of aim.ear) side[0] += 0.22;
   }
 
   /** The face it should wear now. Two blinks are one long one with the eyes open in the middle. */
@@ -478,20 +493,23 @@ export class Life {
     this.hurries = false;
     if (this.calm || !quick()) return this.#pose(step, now);
     if (this.doing && !this.played && now - this.since > STALE * 1000) this.#end();
-    if (!this.face || this.still) {
-      // Somebody new begins now, however long it took to get here.
-      if (this.still) this.skip(step);
-      this.still = false;
-      this.#settle();
-    } else if (step > LONG) {
-      this.skip(step - TAIL);
-      this.#settle();
-      this.left = TAIL;
-    } else this.left += step;
+    this.#passes(step);
     const ticks = Math.floor(this.left / TICK + 1e-6);
     this.left -= ticks * TICK;
     for (let i = 0; i < ticks; i++) this.#tick();
     return this.goes || this.melts || !!this.doing;
+  }
+  /** Takes in how much time went by. Somebody new begins now, however long it took to get here. */
+  #passes(step) {
+    if (this.face && !this.still && step <= LONG) {
+      this.left += step;
+      return;
+    }
+    const late = !!this.face && !this.still;
+    if (this.still || late) this.skip(late ? step - TAIL : step);
+    this.still = false;
+    this.#settle();
+    if (late) this.left = TAIL;
   }
   /** Is there at once. */
   #settle() {

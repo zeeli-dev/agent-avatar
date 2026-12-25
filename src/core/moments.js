@@ -3,7 +3,7 @@
 import { MOMENTS } from './acting.js';
 import { hidden, rests } from './page.js';
 
-export const rand = (min, max) => min + Math.random() * (max - min);
+const rand = (min, max) => min + Math.random() * (max - min);
 export const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
 // How long to wait between two moments, and what may happen. Sleepers stay asleep.

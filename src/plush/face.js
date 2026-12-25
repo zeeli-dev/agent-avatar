@@ -132,8 +132,8 @@ export class Faces {
         uMouth: list(face.mouth || -90, 1, 0, 0),
         uBrow: list(0, 0, 0, smile === 'cat' ? 1 : 0),
         uCheek: list(...cheekOf(face, color)),
-        uFace: list(...rgb(face.ink), led ? 1 : 0),
-        uFang: list(smile === 'fang' ? 1 : 0),
+        uFace: list(...rgb(face.ink), +!!led),
+        uFang: list(+(smile === 'fang')),
       },
     };
   }

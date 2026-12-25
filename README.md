@@ -52,7 +52,9 @@ Import the package once. That registers `<agent-avatar>`.
 import 'agent-avatar';
 
 export function AgentRow({ agent }) {
-  return <agent-avatar variant={agent.avatar} state={agent.status} size={28} label={`${agent.name} is ${agent.status}`} />;
+  return (
+    <agent-avatar variant={agent.avatar} state={agent.status} size={28} label={`${agent.name} is ${agent.status}`} />
+  );
 }
 ```
 
@@ -66,14 +68,14 @@ export function AgentRow({ agent }) {
 
 <img src="docs/assets/states.gif" alt="Bloop, Axo, Telly and Fuzz in each of the six states" width="100%" />
 
-| State | Look | Use it for |
-| --- | --- | --- |
-| `idle` | Blinks, breathes, turns a little there and back, looks around | Waiting for work |
-| `working` | Blue typing dots, eyes on the work, hands typing, now and then a thought | Running a task |
-| `attention` | Orange `!` badge, wide eyes, leans over and waves, waits, asks again | Needs input or approval |
-| `done` | Green check badge, laughs, jumps, sparkles | Finished |
-| `sleeping` | Eyes closed, sunk into itself, z z | Paused or switched off |
-| `error` | Red cross badge, worried, hangs its arms and sighs | Failed |
+| State       | Look                                                                     | Use it for              |
+| ----------- | ------------------------------------------------------------------------ | ----------------------- |
+| `idle`      | Blinks, breathes, turns a little there and back, looks around            | Waiting for work        |
+| `working`   | Blue typing dots, eyes on the work, hands typing, now and then a thought | Running a task          |
+| `attention` | Orange `!` badge, wide eyes, leans over and waves, waits, asks again     | Needs input or approval |
+| `done`      | Green check badge, laughs, jumps, sparkles                               | Finished                |
+| `sleeping`  | Eyes closed, sunk into itself, z z                                       | Paused or switched off  |
+| `error`     | Red cross badge, worried, hangs its arms and sighs                       | Failed                  |
 
 Badges cross-fade when the state changes. To follow your own theme, set `--agent-avatar-<state>-a`, `-b` and `-glow` on the element or any parent.
 
@@ -143,16 +145,16 @@ The states look alike on everybody, so you learn them once; what they are and ho
 
 ### Attributes
 
-| Attribute | Values | Default |
-| --- | --- | --- |
-| `variant` | `bloop` `bean` `dewy` `starla` `petal` `lovey` `hexi` `squish` · `berry` `peachy` `zesty` `melon` `piney` `avo` · `dona` `scoop` `cuppy` `maca` `flan` `popsi` · `telly` `gumbo` `tama` `rolo` `beat` `whirl` · `puffy` `luma` `axo` `pinch` `wally` `shelly` · `fuzz` `moss` `yeti` `batsy` `impy` `loot` · `sunny` `luna` `zoomy` `ringo` `iris` `terra` · `prickle` `shroom` `helio` `dotty` `flutter` `sprout` · `mochi` `byte` `orbit` `teddy` `pip` `kero` · `boo` `neko` `rex` `boba` `octo` `buzz` · `nimbus` `toasty` `quack` `zorp` `turbo` `ember` · `smokey` `pugsy` `spike` `glitch` `tagz` `chomp` | `mochi` |
-| `state` | `idle` · `working` · `attention` · `done` · `sleeping` · `error` | `idle` |
-| `color` | One of the twelve [colours](#colours) | The character's own |
-| `badge` | `off` hides the corner badge, for pages that show the state themselves | `on` |
-| `watch` | Present or not. Follows the pointer wherever it is on the page, and sways a little all the time. For one or a few big avatars, not a list | Not set |
-| `area` | Selector of an ancestor, such as `button` or `.card`. Hovering or pressing it counts as hovering the avatar | The avatar |
-| `size` | Number in px, or any CSS length. Numbers of 32 or less turn on lite mode. | `96px` |
-| `label` | Accessible label | `Agent <state>` |
+| Attribute | Values                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Default             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `variant` | `bloop` `bean` `dewy` `starla` `petal` `lovey` `hexi` `squish` · `berry` `peachy` `zesty` `melon` `piney` `avo` · `dona` `scoop` `cuppy` `maca` `flan` `popsi` · `telly` `gumbo` `tama` `rolo` `beat` `whirl` · `puffy` `luma` `axo` `pinch` `wally` `shelly` · `fuzz` `moss` `yeti` `batsy` `impy` `loot` · `sunny` `luna` `zoomy` `ringo` `iris` `terra` · `prickle` `shroom` `helio` `dotty` `flutter` `sprout` · `mochi` `byte` `orbit` `teddy` `pip` `kero` · `boo` `neko` `rex` `boba` `octo` `buzz` · `nimbus` `toasty` `quack` `zorp` `turbo` `ember` · `smokey` `pugsy` `spike` `glitch` `tagz` `chomp` | `mochi`             |
+| `state`   | `idle` · `working` · `attention` · `done` · `sleeping` · `error`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `idle`              |
+| `color`   | One of the twelve [colours](#colours)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | The character's own |
+| `badge`   | `off` hides the corner badge, for pages that show the state themselves                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | `on`                |
+| `watch`   | Present or not. Follows the pointer wherever it is on the page, and sways a little all the time. For one or a few big avatars, not a list                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Not set             |
+| `area`    | Selector of an ancestor, such as `button` or `.card`. Hovering or pressing it counts as hovering the avatar                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | The avatar          |
+| `size`    | Number in px, or any CSS length. Numbers of 32 or less turn on lite mode.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `96px`              |
+| `label`   | Accessible label                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `Agent <state>`     |
 
 Style the host like any inline-block element. `--size` sets the size from CSS.
 
@@ -161,11 +163,11 @@ Style the host like any inline-block element. `--size` sets the size from CSS.
 ```js
 import { AgentAvatar, CHARACTERS, COLORS, SETS, STATES, VARIANTS } from 'agent-avatar';
 
-VARIANTS;                    // ['bloop', 'bean', ...]
-CHARACTERS.rex.title;        // 'Rex'; also set and description
-CHARACTERS.bloop.color;      // 'aqua', what it wears by itself; accent is its second colour
-SETS;                        // [{ id: 'jellies', title: 'Jellies' }, ...]
-COLORS.sky;                  // ['#c0eaff', '#41b3ff', '#146fe6']: light, main and deep
+VARIANTS; // ['bloop', 'bean', ...]
+CHARACTERS.rex.title; // 'Rex'; also set and description
+CHARACTERS.bloop.color; // 'aqua', what it wears by itself; accent is its second colour
+SETS; // [{ id: 'jellies', title: 'Jellies' }, ...]
+COLORS.sky; // ['#c0eaff', '#41b3ff', '#146fe6']: light, main and deep
 
 document.querySelector('agent-avatar').greet(); // says hello, as when the pointer arrives
 ```

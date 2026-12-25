@@ -68,14 +68,7 @@ export class Pace {
     const { seen } = this;
     this.now += passed;
     seen.time += Math.min(passed, WINDOW);
-    if (took) {
-      // A screen that slows down to save power is not late; it only takes a while to believe it.
-      this.usual = Math.max(4, Math.min(34, took, this.usual * 1.003));
-      seen.frames++;
-      const late = took > this.usual * 1.7;
-      if (late) seen.late++;
-      if (this.sent.pixels) this.pixels = Math.max(1.5e5, Math.min(6e6, this.pixels * (late ? 0.8 : 1.05)));
-    }
+    if (took) this.#took(took);
     if (chip !== undefined) {
       seen.known = true;
       seen.chip += chip;
@@ -84,6 +77,15 @@ export class Pace {
     }
     if (chip || took) this.sent.pixels = 0;
     if (seen.time >= WINDOW) this.#judge();
+  }
+  /** A frame came this long after the one before it. */
+  #took(took) {
+    // A screen that slows down to save power is not late; it only takes a while to believe it.
+    this.usual = Math.max(4, Math.min(34, took, this.usual * 1.003));
+    this.seen.frames++;
+    const late = took > this.usual * 1.7;
+    if (late) this.seen.late++;
+    if (this.sent.pixels) this.pixels = Math.max(1.5e5, Math.min(6e6, this.pixels * (late ? 0.8 : 1.05)));
   }
   /** What a turn cost the page's thread, and how much it asked of the chip. */
   drew({ main, pictures, pixels }) {
@@ -94,14 +96,19 @@ export class Pace {
     this.sent.level = this.plan.level;
   }
 
-  #judge() {
+  /** What share of the time they took, and of the frames that came late, each with what it may be. */
+  #shares() {
     const { time, frames, late, chip, main, known } = this.seen;
     const ours = !known || chip / time > OURS || main / time > OURS;
-    const shares = [
+    return [
       [chip / time, CHIP],
       [main / time, MAIN],
       [frames > 5 && ours ? late / frames : 0, LATE],
     ];
+  }
+  #judge() {
+    const { time } = this.seen;
+    const shares = this.#shares();
     this.#clear();
     if (shares.some(([share, { most }]) => share > most)) {
       this.#lower(shares.some(([share, { most }]) => share > most * 2) ? 2 : 1);

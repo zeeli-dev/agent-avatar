@@ -12,11 +12,13 @@ const SOFT = 250; // after a pause they do not all start again in the same frame
 const LOOK = 900; // how often to look for page parts that were closed or opened
 const VISIBLE = { opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true };
 
-/** Everybody on screen. */
+/** Everybody on screen. @type {Set<import('./life.js').Life>} */
 export const seen = new Set();
-const moving = new Set(); // whoever moves, or needs a new picture
+/** Whoever moves, or needs a new picture. @type {Set<import('./life.js').Life>} */
+const moving = new Set();
 const ahead = new Set(); // about to scroll into view, without a picture so far
-const drawing = new Set(); // whoever has their turn in this frame
+/** Whoever has their turn in this frame. @type {Set<import('./life.js').Life>} */
+const drawing = new Set();
 
 let running = false;
 let nap = 0; // the timer that starts the loop again while everybody only breathes
@@ -83,7 +85,7 @@ export const part = (life) => {
   leave(life);
 };
 /** Somebody is close to the screen: there is time for a first picture before anybody sees it. */
-export const expect = (life) => {
+export const near = (life) => {
   if (life.drawn || seen.has(life)) return;
   ahead.add(life);
   stir(life);
@@ -131,6 +133,13 @@ const gather = (now, still, slow) => {
   }
   return next;
 };
+/** Whether somebody can be drawn right now. Meeting somebody new takes a moment, so that is one in a turn. */
+const meets = ({ character }, size) => {
+  if (known(character, size)) return true;
+  if (met) return false;
+  met = true;
+  return !stage.meet || stage.meet(character, size);
+};
 /** Takes as many of them as this frame has room for. */
 const choose = (first) => {
   due.sort((a, b) => a.rank - b.rank || a.moved - b.moved);
@@ -145,12 +154,7 @@ const choose = (first) => {
       continue;
     }
     const size = life.width * life.dots;
-    if (!known(life.character, size)) {
-      // Meeting somebody takes a moment: one at a time.
-      if (met) continue;
-      met = true;
-      if (stage.meet && !stage.meet(life.character, size)) continue;
-    }
+    if (!meets(life, size)) continue;
     const cost = Pace.size(size * ROOM);
     if (drawing.size && pixels + cost > room.pixels) break;
     pixels += cost;
@@ -172,32 +176,44 @@ const drawAll = (now) => {
   if (jobs.length) stage.draw(jobs);
 };
 
-function frame(now) {
-  running = false;
-  if (hidden() || !able()) return;
-  const start = performance.now();
+/** Tells the pace how the time since the last frame went. */
+const measure = (now) => {
   const took = last ? now - last : 0;
-  paceNow();
-  // Always asked, so that what it cost before a pause is not taken for a frame.
-  const isReady = ready();
-  pace.frame({ took, passed: turned ? now - turned : 0, chip: stage.spent?.()?.chip });
+  paceNow().frame({ took, passed: turned ? now - turned : 0, chip: stage.spent?.()?.chip });
   last = turned = now;
+};
+/** Stands still while the page is busy, and goes on after it. Returns how long it still rests. */
+const pauseOrGoOn = (now) => {
   const rest = rests(now);
   if (paused && !rest) {
     for (const life of moving) if (life.drawn) life.resume(now, SOFT);
   }
   paused = rest > 0;
   if (!rest) lookAround(now);
+  return rest;
+};
+/** Draws those whose turn it is. Returns when the first of them is due again. */
+const serve = (now, start) => {
+  const pixels = choose(due.some((life) => !life.drawn));
+  drawAll(now);
+  // Meeting somebody happens once, and says nothing about what a picture costs.
+  if (met) last = 0;
+  else pace.drew({ main: performance.now() - start, pictures: drawing.size, pixels });
+  let next = Infinity;
+  for (const life of drawing) if (moving.has(life)) next = Math.min(next, life.next(pace, false));
+  return next;
+};
+
+function frame(now) {
+  running = false;
+  if (hidden() || !able()) return;
+  const start = performance.now();
+  // Asked first and always, so that what it cost before a pause is not taken for a frame.
+  const isReady = ready();
+  measure(now);
+  const rest = pauseOrGoOn(now);
   let next = gather(now, paused, types(now));
-  if (isReady && due.length) {
-    const first = due.some((life) => !life.drawn);
-    const pixels = choose(first);
-    drawAll(now);
-    // Meeting somebody happens once, and says nothing about what a picture costs.
-    if (met) last = 0;
-    else pace.drew({ main: performance.now() - start, pictures: drawing.size, pixels });
-    for (const life of drawing) if (moving.has(life)) next = Math.min(next, life.next(pace, false));
-  }
+  if (isReady && due.length) next = Math.min(next, serve(now, start));
   const waits = due.length > drawing.size || !isReady || busy();
   const done = performance.now();
   if (!quick()) free = done + Math.min(PAUSE, done - start);

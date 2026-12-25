@@ -16,19 +16,19 @@ There is no build step. The docs page imports `src/` directly, so a reload shows
 
 ## Checks
 
-| Command | What it does |
-| --- | --- |
-| `pnpm lint` | Biome lint and format check |
-| `pnpm format` | Apply Biome fixes and formatting |
-| `pnpm typecheck` | Type tests in `tests/types` (valid usage compiles, invalid usage must fail) |
-| `pnpm test` | Registry checks for every character, plus an import without a DOM |
-| `pnpm size` | Gzipped size of `src/` against the budget |
-| `pnpm test:browser` | Playwright: element behavior, every character in every state, and the docs page |
-| `pnpm check` | All of the above. CI runs the same steps. |
-| `pnpm media` | Regenerate the README GIFs, set strips, colours and the social preview (needs ffmpeg; add names such as `set-reef.png` for only those) |
-| `pnpm icons` | Regenerate the favicons from Bloop |
-| `pnpm build:site` | Assemble the docs site into `dist/` |
-| `pnpm deploy:site` | Build and deploy the docs to https://avatars.zeeli.dev (Cloudflare Workers static assets) |
+| Command             | What it does                                                                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm lint`         | Biome lint and format check                                                                                                            |
+| `pnpm format`       | Apply Biome fixes and formatting                                                                                                       |
+| `pnpm typecheck`    | Type tests in `tests/types` (valid usage compiles, invalid usage must fail)                                                            |
+| `pnpm test`         | Registry checks for every character, plus an import without a DOM                                                                      |
+| `pnpm size`         | Gzipped size of `src/` against the budget                                                                                              |
+| `pnpm test:browser` | Playwright: element behavior, every character in every state, and the docs page                                                        |
+| `pnpm check`        | All of the above. CI runs the same steps.                                                                                              |
+| `pnpm media`        | Regenerate the README GIFs, set strips, colours and the social preview (needs ffmpeg; add names such as `set-reef.png` for only those) |
+| `pnpm icons`        | Regenerate the favicons from Bloop                                                                                                     |
+| `pnpm build:site`   | Assemble the docs site into `dist/`                                                                                                    |
+| `pnpm deploy:site`  | Build and deploy the docs to https://avatars.zeeli.dev (Cloudflare Workers static assets)                                              |
 
 ## Project layout
 
@@ -79,9 +79,9 @@ export default plush({
   title: 'Fuzz',
   set: 'monsters',
   description: 'One eye, a lot of fluff, and it sees every typo.',
-  color: 'grape',        // its own colour, from the palette
-  accent: 'honey',       // its second colour: from the palette, or '#rrggbb'
-  motion: 'hop',         // how it is stuffed, see Motion below
+  color: 'grape', // its own colour, from the palette
+  accent: 'honey', // its second colour: from the palette, or '#rrggbb'
+  motion: 'hop', // how it is stuffed, see Motion below
   face: { y: 52, one: true, size: 1.7, eyes: 'pop', mouth: 82, smile: 'fang' },
   parts: [
     ball([60, 60, 0], [36, 38, 33], { fur: 13 }),
@@ -101,29 +101,29 @@ Heads turn, so bodies are deep: 26 to 36 units from the middle to the front. A f
 
 ### Parts
 
-| Part | What it is |
-| --- | --- |
-| `ball(at, r)` | A ball or an egg. `r` is one number or `[x, y, z]` |
-| `limb(a, b, r, end)` | A soft tube from `a` to `b`, `r` wide at the start and `end` at the end |
-| `box(at, half, round)` | A cushion: half sizes and how round the corners are |
-| `drum(at, [top, bottom, half], round)` | A cup, a cone or a drum |
-| `ring(at, wide, thick)` | A ring facing you |
-| `star(at, r, depth, points, dent)` | A puffy star or flower |
-| `heart(at, r, depth)` | A puffy heart |
+| Part                                   | What it is                                                              |
+| -------------------------------------- | ----------------------------------------------------------------------- |
+| `ball(at, r)`                          | A ball or an egg. `r` is one number or `[x, y, z]`                      |
+| `limb(a, b, r, end)`                   | A soft tube from `a` to `b`, `r` wide at the start and `end` at the end |
+| `box(at, half, round)`                 | A cushion: half sizes and how round the corners are                     |
+| `drum(at, [top, bottom, half], round)` | A cup, a cone or a drum                                                 |
+| `ring(at, wide, thick)`                | A ring facing you                                                       |
+| `star(at, r, depth, points, dent)`     | A puffy star or flower                                                  |
+| `heart(at, r, depth)`                  | A puffy heart                                                           |
 
 Every part takes the same options as its last argument:
 
-| Option | Meaning |
-| --- | --- |
-| `c` | `'c'` the character's colour (the default), `'d'` its second colour, a palette name, or `'#rrggbb'` |
-| `mat` | `fur` (the default), `wool`, `felt`, `knit` or `smooth` |
-| `fur` | How long the hairs are, in units |
-| `k` | How softly it melts into the parts before it: 0.5 to 1.5 for things sewn on, 4 to 8 for limbs that grow out of the body |
-| `spin` | `[x, y, z]` in degrees |
-| `pair` | `true` sews a second one, mirrored left to right |
-| `paint` | `true` adds no shape and only colours the surface inside it: a belly, spots, stripes. `soft` makes its edge that many units wide |
-| `cut` | `true` carves the part away, for a bite or a hole |
-| `as` | Which limb it belongs to: `arm`, `ear`, `wing`, `tail`, `foot`, `hang` (the end of a scarf), `rotor`, or `body` for what must not move. A word after a dash keeps two apart: `'arm-back'` |
+| Option  | Meaning                                                                                                                                                                                   |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `c`     | `'c'` the character's colour (the default), `'d'` its second colour, a palette name, or `'#rrggbb'`                                                                                       |
+| `mat`   | `fur` (the default), `wool`, `felt`, `knit` or `smooth`                                                                                                                                   |
+| `fur`   | How long the hairs are, in units                                                                                                                                                          |
+| `k`     | How softly it melts into the parts before it: 0.5 to 1.5 for things sewn on, 4 to 8 for limbs that grow out of the body                                                                   |
+| `spin`  | `[x, y, z]` in degrees                                                                                                                                                                    |
+| `pair`  | `true` sews a second one, mirrored left to right                                                                                                                                          |
+| `paint` | `true` adds no shape and only colours the surface inside it: a belly, spots, stripes. `soft` makes its edge that many units wide                                                          |
+| `cut`   | `true` carves the part away, for a bite or a hole                                                                                                                                         |
+| `as`    | Which limb it belongs to: `arm`, `ear`, `wing`, `tail`, `foot`, `hang` (the end of a scarf), `rotor`, or `body` for what must not move. A word after a dash keeps two apart: `'arm-back'` |
 
 Limbs are found by themselves: whatever sticks out far enough hangs on a joint where it leaves the body. Use `as` only when that goes wrong, or to keep a thing and the hand that holds it together. There can be eight limbs.
 
@@ -147,18 +147,18 @@ Use `c` for the body so that `color` dresses it, `d` for the second colour, and 
 
 `face` says where the eyes and the mouth are. The six expressions, the blink and the gaze come by themselves.
 
-| Key | Meaning | Default |
-| --- | --- | --- |
-| `x`, `y` | The middle between the eyes, and their height | 60, 52 |
-| `gap` | From the middle to each eye | 16 |
-| `size` | How big the eyes are | 1 |
-| `eyes` | `dot`, `pop` (with white around the pupil) or `led` (glowing, for screens) | `dot` |
-| `one` | `true` for a single eye | |
-| `mouth` | Its height, or `false` for none | `y` + 13 |
-| `smile` | `smile`, `cat` or `fang` | `smile` |
-| `cheeks` | `false` for none, or a `#rrggbb` | `true` |
-| `brow` | `false` for none | `true` |
-| `ink` | The colour of the lines, `#rrggbb` | dark, or light for `led` |
+| Key      | Meaning                                                                    | Default                  |
+| -------- | -------------------------------------------------------------------------- | ------------------------ |
+| `x`, `y` | The middle between the eyes, and their height                              | 60, 52                   |
+| `gap`    | From the middle to each eye                                                | 16                       |
+| `size`   | How big the eyes are                                                       | 1                        |
+| `eyes`   | `dot`, `pop` (with white around the pupil) or `led` (glowing, for screens) | `dot`                    |
+| `one`    | `true` for a single eye                                                    |                          |
+| `mouth`  | Its height, or `false` for none                                            | `y` + 13                 |
+| `smile`  | `smile`, `cat` or `fang`                                                   | `smile`                  |
+| `cheeks` | `false` for none, or a `#rrggbb`                                           | `true`                   |
+| `brow`   | `false` for none                                                           | `true`                   |
+| `ink`    | The colour of the lines, `#rrggbb`                                         | dark, or light for `led` |
 
 The face is laid on whatever is in front at that place. Make sure the surface there is smooth, faces forward and is wider than the eyes, so they stay on it when the head turns. Hair makes room for the eyes and the mouth by itself.
 
@@ -168,16 +168,16 @@ Big eyes, set fairly low and wide, on one big simple shape with tiny limbs: that
 
 `motion` says how somebody is stuffed. All the rest, every state and every moment, comes from that.
 
-| `motion` | How it moves | Good for |
-| --- | --- | --- |
-| `hop` | Light on its feet | Most of them |
-| `waddle` | From one foot to the other | Penguins, ducks, bears |
-| `heavy` | Slow, low jumps, hard to stop | Turtles, melons, chests |
-| `rock` | Rolls over its round bottom | Balls and eggs |
-| `wobble` | Shakes for a while | Jelly and pudding |
-| `float` | Hangs in the air | Ghosts, planets, clouds |
-| `flutter` | Beats its wings when it works | Bats, bees, butterflies |
-| `stiff` | Quick, with small stops, and hardly dents | Everything with a screen |
+| `motion`  | How it moves                              | Good for                 |
+| --------- | ----------------------------------------- | ------------------------ |
+| `hop`     | Light on its feet                         | Most of them             |
+| `waddle`  | From one foot to the other                | Penguins, ducks, bears   |
+| `heavy`   | Slow, low jumps, hard to stop             | Turtles, melons, chests  |
+| `rock`    | Rolls over its round bottom               | Balls and eggs           |
+| `wobble`  | Shakes for a while                        | Jelly and pudding        |
+| `float`   | Hangs in the air                          | Ghosts, planets, clouds  |
+| `flutter` | Beats its wings when it works             | Bats, bees, butterflies  |
+| `stiff`   | Quick, with small stops, and hardly dents | Everything with a screen |
 
 The rules, for new characters and for new acting:
 

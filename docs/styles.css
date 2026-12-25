@@ -199,7 +199,7 @@ pre {
   background: var(--line);
   color: var(--ink);
 }
-.seg button:focus-visible {
+:where(.seg) button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -397,10 +397,6 @@ td:first-child {
 .swatches button[aria-pressed="true"] {
   outline: 2px solid var(--ink);
 }
-.swatches button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .picker button {
   all: unset;
   cursor: pointer;
@@ -415,9 +411,10 @@ td:first-child {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent) inset;
 }
+.swatches button:focus-visible,
 .picker button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 input[type="range"] {
   width: 100%;
@@ -532,7 +529,7 @@ input[type="range"] {
   font: 500 12px var(--sans);
   color: var(--muted);
 }
-.dressed .stage:hover {
+:where(.dressed) .stage:hover {
   color: var(--ink);
   border-color: var(--line-strong);
 }

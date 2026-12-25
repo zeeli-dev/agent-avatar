@@ -197,12 +197,15 @@ export class AgentAvatar extends Base {
     this.#life.plain();
   }
 
+  get #character() {
+    const variant = this.getAttribute('variant');
+    return CHARACTERS[VARIANTS.includes(variant) ? variant : 'mochi'];
+  }
   /** Who it is, and in which colour. Somebody new pops in. */
   #dress() {
     const { style } = this.#root;
     const life = this.#life;
-    const variant = this.getAttribute('variant');
-    const character = CHARACTERS[VARIANTS.includes(variant) ? variant : 'mochi'];
+    const character = this.#character;
     const named = this.getAttribute('color');
     const color = COLORS[named] ? named : undefined;
     const met = !!life.character;
@@ -218,9 +221,9 @@ export class AgentAvatar extends Base {
     const size = this.getAttribute('size');
     if (size === this.#size) return;
     this.#size = size;
-    if (size) this.style.setProperty('--size', /^\d+(\.\d+)?$/.test(size) ? `${size}px` : size);
+    const px = /^\d+(\.\d+)?(px)?$/.test(size) ? parseFloat(size) : undefined;
+    if (size) this.style.setProperty('--size', px === undefined ? size : `${px}px`);
     else this.style.removeProperty('--size');
-    const px = size && /^\d+(\.\d+)?(px)?$/.test(size) ? parseFloat(size) : Infinity;
     this.#root.toggleAttribute('data-lite', px <= LITE_MAX || !!reducedMotion?.matches);
     if (this.isConnected && !ro) this.measure();
   }

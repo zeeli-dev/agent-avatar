@@ -506,19 +506,24 @@ export class Body {
     const goes = Math.abs(x.speed) + Math.abs(z.speed) * 0.3 + Math.abs(lift.speed) + Math.abs(tall.speed);
     return goes + (turns + Math.abs(puff.speed)) * EDGE + most;
   }
+  /** Whether anything is on its way: the whole of it, its soft parts, or what hangs from it. */
   #moves() {
-    const { aim, poke, body, head, limbs, rough } = this;
-    const [far, turn] = [0.03 * rough, 0.0015 * rough];
-    if (this.legs.phase || aim.rotor || busy(this.lift, aim.lift, far) || busy(poke, poke.to, 0.04)) return true;
-    if (poke.at && length(add(poke.goal, poke.place, -1)) > 0.1) return true;
-    const leans = this.#leans;
-    for (let i = 0; i < 3; i++)
-      if (busy(body[i], leans[i], turn) || busy(head[i], aim.head[i], turn) || busy(this.trail[i], 0, far)) return true;
-    if (busy(this.x, aim.x, far) || busy(this.z, aim.z, far)) return true;
-    if (busy(this.belly[0], 0, far) || busy(this.belly[1], 0, far)) return true;
-    for (const { swing } of limbs)
-      for (let i = 0; i < 3; i++) if (Math.abs(swing[i].speed) > 0.025 * rough) return true;
-    return false;
+    const { aim, rough } = this;
+    if (this.legs.phase || aim.rotor || this.#yields(0.03 * rough) || this.#turns(0.0015 * rough)) return true;
+    const far = 0.03 * rough;
+    if (busy(this.lift, aim.lift, far) || busy(this.x, aim.x, far) || busy(this.z, aim.z, far)) return true;
+    return this.limbs.some(({ swing }) => swing.some((s) => Math.abs(s.speed) > 0.025 * rough));
+  }
+  /** Whether what is soft still swings, gives way to a finger or comes back from it. */
+  #yields(far) {
+    const { poke } = this;
+    const swings = (s) => busy(s, 0, far);
+    if (this.trail.some(swings) || this.belly.some(swings) || busy(poke, poke.to, 0.04)) return true;
+    return !!poke.at && length(add(poke.goal, poke.place, -1)) > 0.1;
+  }
+  #turns(least) {
+    const [leans, { body, head, aim }] = [this.#leans, this];
+    return body.some((s, i) => busy(s, leans[i], least)) || head.some((s, i) => busy(s, aim.head[i], least));
   }
 
   /** Takes over how another one of the same character stands and moves. */
