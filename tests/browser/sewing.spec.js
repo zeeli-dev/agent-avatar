@@ -13,8 +13,7 @@ const addAt = (page, size, ...variants) =>
     },
     [size, variants],
   );
-// Big enough for more than the light net.
-const add = (page, ...variants) => addAt(page, 96, ...variants);
+const add = (page, ...variants) => addAt(page, 64, ...variants);
 const painted = (page) =>
   page.evaluate(
     () =>

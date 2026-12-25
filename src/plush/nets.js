@@ -6,7 +6,7 @@ import { spread, TYPES } from './shapes.js';
 // How fine a net is, for pictures up to so many pixels: the lattice it is laid over, how far it may be from the skin
 // where that is round, and how big a triangle may be where two colours meet. In units.
 export const GRADES = [
-  { upTo: 75, cell: 4, loose: 4, rough: 8 },
+  { upTo: 0, cell: 4, loose: 4, rough: 8 },
   { upTo: 150, cell: 2.6, loose: 1.5, rough: 5.2 },
   { upTo: 300, cell: 1.9, loose: 1.2, rough: 3.9 },
   { upTo: Infinity, cell: 1.9, loose: 0.7, rough: 2 },
