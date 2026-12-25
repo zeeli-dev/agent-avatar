@@ -51,20 +51,43 @@ test('a finger on the side pushes it over, one that is gone does nothing', () =>
   assert.ok(pushed.body[2] !== 0, 'and it leans');
 });
 
-test('small ones and sleepers take fewer pictures than somebody who is touched', () => {
+test('whatever is slow gets every other frame, never less, and the rest every one', () => {
   const life = new Life(page(), {});
   life.dress(CHARACTERS.bloop);
   life.feel('idle');
-  life.resize(96);
-  life.advance(FRAME, 0);
-  assert.equal(life.rate, 15);
-  life.resize(48);
-  assert.equal(life.rate, 10);
+  for (const width of [48, 96, 200]) {
+    life.resize(width);
+    life.advance(FRAME, 0);
+    assert.ok([30, 60].includes(life.needed), `${life.needed} at ${width}`);
+  }
+  life.touch(true, 40, 40);
+  assert.equal(life.needed, 60);
+});
+
+test('a clock that is a little early now and late then moves nobody in jerks', () => {
+  const life = new Life(page(), {});
+  life.dress(CHARACTERS.bloop);
   life.feel('working');
   life.resize(96);
-  assert.equal(life.rate, 30);
-  life.touch(true, 40, 40);
-  assert.equal(life.rate, 60);
+  life.advance(FRAME, 0);
+  const { body } = life;
+  const { move } = body;
+  let ticks = 0;
+  body.move = function (...all) {
+    ticks++;
+    return move.apply(this, all);
+  };
+  const each = [];
+  let at = 0;
+  // Safari tells the time in whole milliseconds.
+  for (let i = 1; i <= 240; i++) {
+    const now = Math.floor((i * 1000) / 60 - (i % 3));
+    ticks = 0;
+    life.advance((now - at) / 1000, now);
+    at = now;
+    each.push(ticks);
+  }
+  assert.deepEqual(new Set(each), new Set([1]));
 });
 
 test('somebody who follows a twin is drawn with it, and goes on from there alone', () => {

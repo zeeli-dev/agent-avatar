@@ -312,8 +312,9 @@ export const mesher = () => {
         continue;
       }
       let e = away(p, u, v, w);
-      e += 6 * Math.max(e - p.fur - 0.3, 0);
-      const more = Math.max(p.fur * 0.25, 0.5) * Math.min(high, 1);
+      // How far from its coat, or everything short would spread its colour over the long hair around it.
+      e += 6 * Math.max(e - p.fur - 0.3, 0) - Math.min(p.fur, high);
+      const more = 0.1 * Math.min(high, 1);
       claim(scores, p.stuff, clamp((best - e) / 2 + more, -12, 12));
       best = Math.min(best, e);
       close[p.index] = more - e / 2;
@@ -691,8 +692,8 @@ export const mesher = () => {
   };
   /** How ragged the edge of a part is, in units. */
   const raggedOf = (op, k, fur) => {
-    if (op === 2) return Math.min(fur * 0.9, 2.4);
-    return k > 1 ? 1 : 0;
+    if (op === 2) return Math.min(fur * 0.3, 1.4);
+    return k > 1 ? 0.6 : 0;
   };
   const partOf = (row, index) => {
     const [type, x, y, z, sx, sy, sz, extra, end, qx, qy, qz, qw, k, fur, stuff, op, limb] = row;
@@ -1043,6 +1044,79 @@ export const mesher = () => {
     }
     return net;
   };
+  const CHANCE = [0.7548776662, 0.569840291, 0.3176720367];
+  /**
+   * Hairs, for pictures big enough to see one: each is a place on some triangle, with everything a knot knows there,
+   * but for the parts its stuff and three random numbers. Spread evenly however many of them are drawn, so the first few
+   * do for a smaller picture.
+   */
+  function* hairsOf({ parts, knots, made, corners, scores, close }, most, stuffs) {
+    const bare = (n) => knots[made[corners[n] * MADE] * ROW + FUR] < 0.4;
+    const grown = []; // the first corner of every triangle with hair on it
+    const upTo = []; // how much skin there is up to and with it
+    let skin = 0;
+    for (let n = 0; n < corners.length; n += 3) {
+      if (bare(n) && bare(n + 1) && bare(n + 2)) continue;
+      skin += Math.hypot(...facing({ knots, made, corners }, n, 0));
+      grown.push(n);
+      upTo.push(skin);
+    }
+    const net = new ArrayBuffer(most * KNOT);
+    const words = new Int16Array(net);
+    const bytes = new Uint8Array(net);
+    const row = new Float64Array(ROW);
+    const way = [0, 0, 0];
+    let many = 0;
+    for (let i = 0; i < most && skin; i++) {
+      if (i % 1024 === 1023) yield;
+      const at = ((i * 0.8191725134) % 1) * skin;
+      let low = 0;
+      let high = upTo.length - 1;
+      while (low < high) {
+        const mid = (low + high) >> 1;
+        if (upTo[mid] < at) low = mid + 1;
+        else high = mid;
+      }
+      const n = grown[low];
+      let u = (i * 0.6710436067) % 1;
+      let v = (i * 0.5497004779) % 1;
+      if (u + v > 1) {
+        u = 1 - u;
+        v = 1 - v;
+      }
+      const a = made[corners[n] * MADE] * ROW;
+      const b = made[corners[n + 1] * MADE] * ROW;
+      const c = made[corners[n + 2] * MADE] * ROW;
+      for (let k = 0; k <= SWING; k++) row[k] = knots[a + k] * (1 - u - v) + knots[b + k] * u + knots[c + k] * v;
+      const size = Math.sqrt(row[WAY] ** 2 + row[WAY + 1] ** 2 + row[WAY + 2] ** 2) || 1;
+      for (let k = 0; k < 3; k++) way[k] = row[WAY + k] / size;
+      // Most triangles are all of one stuff.
+      const last = corners[n + 2] * MADE;
+      let { stuff, fur } = parts[made[last + 1] - 1];
+      if (made[last + 2]) {
+        const some = [1, 2, 3, 4].map((k) => parts[made[last + k] - 1]).filter(Boolean);
+        stuffsAt(some, row[0], row[1], row[2], way, row[FUR] * 0.9, scores, close);
+        stuff = scores.indexOf(Math.max(...scores));
+        fur = Math.max(...some.map((p) => (p.stuff === stuff ? p.fur : 0)));
+      }
+      const long = Math.min(row[FUR], fur * 1.3);
+      // Knitted and smooth things have none.
+      if (long < 0.4 || stuffs[stuff] >= 48) continue;
+      const to = many++ * KNOT;
+      for (let j = 0; j < 3; j++) {
+        words[to / 2 + j] = Math.round(row[j] * 200);
+        words[to / 2 + WAY + j] = Math.round(way[j] * 32767);
+        bytes[to + 25 + j] = (((i + 1) * CHANCE[j]) % 1) * 256;
+      }
+      words[to / 2 + FUR] = Math.round(long * 200);
+      words[to / 2 + LIGHT] = Math.round(row[LIGHT] * 32767);
+      for (let j = 0; j < 8; j++) bytes[to + 16 + j] = Math.round(row[LIGHT + 1 + j] * 255);
+      bytes[to + 24] = stuffs[stuff];
+      bytes[to + 28] = knots[a + LIMB];
+      bytes[to + 30] = Math.round(row[SWING] * 255);
+    }
+    return net.slice(0, many * KNOT);
+  }
   /** The triangles from the back to the front: hair is seen through, so what is behind it has to be there already. */
   const sorted = ({ knots, made, corners }) => {
     const z = (n) => knots[made[corners[n] * MADE] * ROW + 2];
@@ -1117,10 +1191,11 @@ export const mesher = () => {
     }
     const net = packed(cloth);
     yield;
+    const hairs = yield* hairsOf(cloth, care.hairs ?? 0, stuffs);
     const back = sorted(cloth);
     yield;
     // In small pictures hair is a soft skin itself.
     const under = yield* aroundCorners(cloth, care.loose < 1.5 ? 1.5 : Infinity);
-    return { net, order: orderOf(cloth, back, under), many: cloth.corners.length, parts };
+    return { net, hairs, order: orderOf(cloth, back, under), many: cloth.corners.length, parts };
   };
 };

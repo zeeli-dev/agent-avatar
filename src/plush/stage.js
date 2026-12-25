@@ -6,12 +6,12 @@ import { clockOf } from './clock.js';
 import { floorOf, netOf, partsOf, wardrobe } from './nets.js';
 import { getHelp } from './sewing.js';
 import { standsAt } from './shade.js';
-import { DARK, FLOOR, LISTS, NET, NOISE, NOISE_SIZE, NUMBERS, TOY, VERTEX } from './shaders.js';
+import { BAND, DARK, FLOOR, HAIR, LISTS, NET, NOISE, NOISE_SIZE, NUMBERS, piecesFor, TOY, VERTEX } from './shaders.js';
 import { MOST_PARTS } from './shapes.js';
 
 /** The picture is this much wider than the avatar's box, so there is room to hop and to throw up arms. */
 export const ROOM = 1.44;
-const HAIRLESS = 96; // below this many pixels nobody can tell a hair
+const HAIRLESS = 80; // below this many pixels nobody can tell a hair
 // What draws when there is no graphics chip.
 const SOFTWARE = /swiftshader|llvmpipe|software|basic render/i;
 
@@ -110,7 +110,7 @@ const start = () => {
 };
 const prepare = () => {
   owed = [];
-  clock = clockOf(gl);
+  clock = clockOf(gl, slow);
   beside = gl.getExtension('KHR_parallel_shader_compile');
   floors = [28, 40].map((across) => floorOf(gl, across));
   nets = wardrobe(gl, sharpen);
@@ -129,14 +129,15 @@ const compile = () => {
     [VERTEX, NOISE],
     [FLOOR, DARK],
     [NET, TOY],
+    [HAIR, BAND],
   ].map(begin);
 };
 const collect = () => {
   if (beside && making.some((program) => !gl.getProgramParameter(program, beside.COMPLETION_STATUS_KHR))) return;
-  const [clouds, dark, toy] = making.map(finish);
+  const [clouds, dark, toy, hair] = making.map(finish);
   making = undefined;
-  programs = { clouds, dark, toy };
-  for (const { program } of [dark, toy])
+  programs = { clouds, dark, toy, hair };
+  for (const { program } of [dark, toy, hair])
     gl.uniformBlockBinding(program, gl.getUniformBlockIndex(program, 'Picture'), 0);
   // A program is only really made when it draws for the first time, so each draws nothing once.
   gl.uniformBlockBinding(toy.program, gl.getUniformBlockIndex(toy.program, 'Parts'), 1);
@@ -244,7 +245,10 @@ const rampOf = (ink) => {
   if (COLORS[ink]) return COLORS[ink].map(rgb);
   const main = rgb(ink);
   const mean = (main[0] + main[1] + main[2]) / 3;
-  return [blend(main, [1, 1, 1], 0.42), main, main.map((v) => Math.max(0, (v + (v - mean) * 0.45) * 0.64))];
+  // White has to leave room for light, and its shade is a colour too: a darker white is only a dirty one.
+  const pale = Math.min(1, Math.max(0, (mean - 0.82) / 0.13));
+  const deep = (v) => Math.max(0, Math.min(1, (v + (v - mean) * (0.45 + pale * 2.2)) * (0.64 + pale * 0.12)));
+  return [blend(main, [1, 1, 1], 0.42), main.map((v) => v * (1 - pale * 0.07)), main.map(deep)];
 };
 const paint = (inks, own, second) =>
   inks.flatMap((ink) => rampOf(ink === 'c' ? own : ink === 'd' ? second : ink).flat());
@@ -269,12 +273,27 @@ const write = (all, from, numbers) => {
   }
 };
 
+// Small pictures are drawn bigger than they are shown: hairs thinner than a pixel, and where the coat ends, are smooth
+// only when many looks at them come together in one. Big ones have pixels enough. At every level, how wide at most.
+const FULL = [900, 700, 520];
+/**
+ * How many pixels wide a picture is drawn that is shown `wide` pixels wide; `fine` is how much of the care there is
+ * time for, `over` how much more pixels it has than the screen already.
+ */
+const drawnAt = (wide, level, fine, over) =>
+  slow
+    ? wide * bigger
+    : Math.round(wide * Math.max(bigger, 1 + (Math.max(1, Math.min(2, FULL[level] / wide) / over) - 1) * fine));
+/** The same for an avatar's box, `size` device pixels wide. */
+export const pixelsFor = (size, level = 0, fine = 1, over = 1) =>
+  drawnAt(Math.max(1, Math.round(size * ROOM)), level, fine, over);
+
 /** Finds every picture its own place on the shared canvas, in rows. */
 const lay = (jobs) => {
   let [x, y, row, wide] = [0, 0, 0, 0];
   for (const job of jobs) {
     job.wide = Math.max(1, Math.round(job.size * ROOM));
-    job.px = job.wide * bigger;
+    job.px = drawnAt(job.wide, job.level ?? 0, job.fine ?? 1, job.over ?? 1);
     if (x && x + job.px > 2048) [x, y, row] = [0, y + row, 0];
     [job.x, job.y] = [x, y];
     x += job.px;
@@ -289,19 +308,21 @@ const CARE = [
   [9, 2.6],
 ];
 const SMALL = 150; // below this one step sees as much as two
+const HAZE = 0.78; // how much of the coat is a haze when hairs stand in it
 /** Whether hairs show at all, and the care for them. */
 const careFor = (size, level) => {
   const [most, longer] = CARE[level];
   if (size < SMALL) return [size < HAIRLESS || level ? 0 : 1, most / 2, longer * 2];
   return [1, most, longer];
 };
-const numbersOf = ({ character, color, pose, size, wide, px, level = 0 }, { inks, shapes }) => {
+const numbersOf = ({ character, color, pose, size, wide, px, level = 0 }, { inks, shapes, hairs }) => {
   const reach = (60 * ROOM) / pose.zoom;
   const unit = (2 * reach) / wide;
   return {
     ...pose,
-    uMore: [(2 * reach) / px, reach, Math.max(1.15, Math.min(3.4, unit * 2.5)), pose.uHards],
+    uMore: [(2 * reach) / px, reach, Math.max(0.7, Math.min(2.6, unit * 2)), pose.uHards],
     uFine: [...careFor(size, level), bigger > 1 ? 1 : 0.5],
+    uCoat: [hairs && size >= HAIRLESS ? HAZE : 1],
     uInk: paint(inks, color ?? character.color, character.accent),
     uShape: shapes.flatMap((shape) => standsAt(shape, pose)),
     uGirth: shapes.flatMap(({ girth }) => girth),
@@ -337,6 +358,20 @@ const drawToy = ({ net, many, under, parts }, turned) => {
   // And the skin around corners, where the eye may find its way between two coats.
   gl.uniform1f(programs.toy.layer, 0);
   if (under) gl.drawElements(gl.TRIANGLES, under, gl.UNSIGNED_SHORT, many * 4);
+};
+
+// Hairs, one by one. A picture gets as many as it has pixels for, and fewer are thicker: the coat stays as dense.
+const DENSE = [0.2, 0.12, 0.06]; // hairs to a pixel, at every level
+const MOST_HAIRS = 70_000;
+const THICK = 0.32; // how thick one is in units when all of them are there
+const drawHairs = ({ hairs }, { size, px, level = 0 }) => {
+  if (!hairs || size < HAIRLESS) return;
+  const many = Math.min(hairs.many, Math.round(px * px * DENSE[level]));
+  gl.disable(gl.CULL_FACE);
+  gl.useProgram(programs.hair.program);
+  gl.uniform1f(programs.hair.layer, THICK * Math.sqrt(MOST_HAIRS / many));
+  gl.bindVertexArray(hairs.net);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, piecesFor(px) * 2 + 2, many);
 };
 
 // Some Android drivers draw but hand the page an empty picture. The first one tells, looked at very small and only
@@ -398,7 +433,7 @@ const fit = (w, h) => {
 /**
  * Draws some avatars, each into one canvas or more. A job is { canvases, character, color, pose, size }: `pose` holds
  * the numbers of motion.js and face.js by name and the zoom, `size` the width of the avatar's box in device pixels,
- * `level` how fine it is: 0 the best, 2 what a small phone can do.
+ * `level` how fine it is: 0 the best, 2 what a small phone can do, `fine` how much bigger than shown it may be drawn, 0 to 1.
  */
 export const draw = (jobs) => {
   if (!ready() || !jobs.length) return;
@@ -418,6 +453,7 @@ export const draw = (jobs) => {
     place(job, i);
     drawFloor(floors[job.size < HAIRLESS ? 0 : 1]);
     drawToy(job.net, job.pose.uTurn[8] < 0);
+    drawHairs(job.net, job);
   }
   clock.send(jobs.length);
   if (patient) owed = jobs;

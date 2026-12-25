@@ -73,8 +73,8 @@ test('those who look the same share what was sewn, and it is kept', async ({ pag
   expect(await allSewn(page)).toBe(before);
   await add(page, 'rolo');
   await expect.poll(() => painted(page), { timeout: 15_000 }).toBe(2);
-  // A light one and the right one.
-  expect(await allSewn(page)).toBe(before + 2);
+  // So small a picture needs no finer one afterwards.
+  expect(await allSewn(page)).toBe(before + 1);
 });
 
 const picture = (page) =>
@@ -169,6 +169,8 @@ test('the stage tells what pictures cost, once', async ({ page }) => {
     // Nobody is on the page any more, so the loop does not ask before this does.
     const job = [...seen][0].picture(0, false);
     document.body.replaceChildren();
+    // It may still have a frame or a nap to go, and would ask first.
+    await new Promise((done) => setTimeout(done, 200));
     await quiet();
     stage.spent();
     stage.draw([job]);

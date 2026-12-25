@@ -28,7 +28,7 @@
   <aside class="side" id="side">
     <div class="brand">
       <agent-avatar variant="bloop" state="idle" size="26"></agent-avatar>
-      <b>Agent Avatar</b><span>v0.10.2</span>
+      <b>Agent Avatar</b><span>v0.11.0</span>
       <button type="button" class="menu" id="menu" aria-expanded="false" aria-controls="side">Menu</button>
     </div>
     <nav aria-label="Documentation">
@@ -205,7 +205,7 @@ SETS.map((s) => s.title);</code></pre>
             <tr><td>Drawn when it moves</td><td>A new picture is drawn only when the head, the face or the fluff moved. Blinks and glances come at random moments, and nothing is drawn in between.</td></tr>
             <tr><td>A budget per frame</td><td>When many avatars move at once they take turns, so the page keeps scrolling. The budget follows the speed of the machine.</td></tr>
             <tr><td>Off screen, nothing</td><td>One shared IntersectionObserver stops avatars that scroll out of view.</td></tr>
-            <tr><td>As few pictures as it takes</td><td>A jump or a touch gets every frame, work 30 a second, breathing 15, and a sleeper in a list none. Two of the same that do the same share one picture.</td></tr>
+            <tr><td>As few pictures as it takes</td><td>Whatever moves gets up to 60 a second, what hardly moves 30, and a sleeper in a list none. Two of the same that do the same share one picture.</td></tr>
             <tr><td>Lite mode</td><td>At <code>size</code> 32 or below the toy fills the box, the face grows, badges hold still and sparkles are left out.</td></tr>
             <tr><td>No graphics chip</td><td>Nobody moves; pose and face change with the state. Without WebGL2 there is a plain round friend in the right colour.</td></tr>
           </tbody>

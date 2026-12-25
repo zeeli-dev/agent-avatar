@@ -39,14 +39,14 @@ const listsOf = ({ parts, stuffs }, ragged) => {
 // Sewing takes 10 to 50 milliseconds, on a phone several times that. So helpers do it beside the page, where the browser
 // lets them; elsewhere it happens on the page, a slice at a time.
 const sew = mesher();
-const HELPERS = 2;
+const HELPERS = 4;
 const SILENCE = 3000; // nobody waits longer than this for a helper, in milliseconds
 const IDLE = 10_000; // and without work they go home
 const SLICE = 8; // so long the page sews at most before it does something else
 const PAUSE = 50;
 // `mesher` needs nothing from outside itself, so its text is a whole program.
 const program = () => `const sew=(${mesher})();onmessage=({data:[id,rows]})=>{const work=sew(rows);let step;
-do step=work.next();while(!step.done);postMessage([id,step.value],[step.value.net,step.value.order.buffer])}`;
+do step=work.next();while(!step.done);postMessage([id,step.value],[step.value.net,step.value.hairs,step.value.order.buffer])}`;
 
 let helpers; // nobody was asked yet; an empty list when there are none here
 let watch; // the timer that gives up on them, while they are at something
@@ -102,7 +102,7 @@ export const getHelp = () => {
   helpers = [];
   try {
     const url = URL.createObjectURL(new Blob([program()], { type: 'text/javascript' }));
-    const many = Math.min(HELPERS, Math.max(1, (navigator.hardwareConcurrency ?? 2) - 1));
+    const many = Math.min(HELPERS, Math.max(1, (navigator.hardwareConcurrency ?? 2) >> 1));
     for (let i = 0; i < many; i++) helpers.push(helperAt(url));
   } catch {
     dismiss();
@@ -125,14 +125,14 @@ export const order = (character, cell, care, { urgent, done }) => {
   const one = {
     rows,
     urgent,
-    finish: ({ net, order, many, parts }) => {
+    finish: ({ net, hairs, order, many, parts }) => {
       if (!orders.delete(id)) return;
       if (!orders.size && helpers.length) home = setTimeout(goHome, IDLE);
       const lists = listsOf(
         rows,
         parts.map(({ rough }) => rough),
       );
-      done({ knots: net, order, many, lists, inks, shapes: shapesOf(parts) });
+      done({ knots: net, hairs, order, many, lists, inks, shapes: shapesOf(parts) });
     },
   };
   orders.set(id, one);

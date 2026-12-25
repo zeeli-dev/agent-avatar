@@ -96,7 +96,7 @@ test('on a chip that needs a fifth of a second for a picture a hello takes as lo
   expect(drawn).toBeLessThan(10);
 });
 
-test('typing slows them down, and they do not stop', async ({ lib }) => {
+test('typing halves their pictures, and they do not stop', async ({ lib }) => {
   await show(lib, `<input style="position:fixed" /><div style="position:fixed;top:40px">${BUSY}</div>${LONG}`);
   await lib.locator('input').focus();
   // An answer comes in below at the same time, and the page follows it.
@@ -105,7 +105,7 @@ test('typing slows them down, and they do not stop', async ({ lib }) => {
   const during = await pictures(lib, 200, 1200);
   await typing;
   expect(during).toBeGreaterThan(1);
-  expect(during).toBeLessThanOrEqual(13);
+  expect(during).toBeLessThanOrEqual(33);
 });
 
 test('a part of the page that is closed or faded out rests, and wakes up again', async ({ lib }) => {
@@ -197,7 +197,7 @@ test('moving an avatar keeps its picture', async ({ lib }) => {
 test('a list of forty small idle ones takes a few pictures a second', async ({ lib }) => {
   await show(lib, '<agent-avatar variant="bloop" size="28"></agent-avatar>'.repeat(40));
   await lib.waitForTimeout(2500);
-  expect(await pictures(lib, 0, 5000)).toBeLessThan(5 * 20);
+  expect(await pictures(lib, 0, 5000)).toBeLessThan(5 * 30);
 });
 
 test('following the pointer asks the page where things are a few times a second, not for every move', async ({
@@ -284,5 +284,25 @@ test.describe('on a phone', () => {
       chip.cost = [4000, 2000, 900];
     });
     await expect.poll(() => step(lib), { timeout: 5000 }).toBeGreaterThan(start);
+    // Before anybody gets fewer pictures they are no longer drawn bigger than they are shown.
+    expect(await lib.evaluate(() => Math.min(...chip.fine))).toBeLessThan(0.2);
   });
+});
+
+test('a picture has twice the pixels of a plain screen, more once somebody zooms in, and none to spare on a slow chip', async ({
+  lib,
+}) => {
+  await show(lib, '<agent-avatar variant="bloop" state="working" size="100"></agent-avatar>');
+  const wide = () =>
+    lib.evaluate(() => document.querySelector('agent-avatar').shadowRoot.querySelector('.art').width / 144);
+  await expect.poll(wide).toBeCloseTo(2, 1);
+  const session = await lib.context().newCDPSession(lib);
+  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 3 });
+  await expect.poll(wide).toBeCloseTo(3, 1);
+  await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+  await expect.poll(wide).toBeCloseTo(2, 1);
+  await lib.evaluate(() => {
+    chip.cost = [2000, 2000, 2000];
+  });
+  await expect.poll(wide).toBeCloseTo(1, 1);
 });

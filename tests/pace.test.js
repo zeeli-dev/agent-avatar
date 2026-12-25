@@ -12,7 +12,8 @@ const play = (pace, seconds, cost, { late = 0, main = 0.4, share = 0.5 } = {}) =
     const took = i % 100 < late * 100 ? FRAME * 2 : FRAME;
     pace.frame({ took, passed: took, chip, pictures: 1 });
     chip = undefined;
-    if ((i * share * pace.plan.rate) % 1 < share * pace.plan.rate) {
+    const often = (share * pace.plan.most) / 60;
+    if ((i * often) % 1 < often) {
       chip = cost[pace.plan.level];
       pace.drew({ main, pictures: 1, pixels: 1.5e5 });
     }
@@ -26,24 +27,22 @@ test('a phone starts modestly, a computer with everything', () => {
   assert.equal(startFor({ coarse: false, cores: 10, memory: 8 }), 0);
   assert.equal(startFor({ coarse: true, cores: 8, memory: 8 }), 1);
   assert.ok(startFor({ coarse: true, cores: 4, memory: 8 }) > startFor({ coarse: true, cores: 8, memory: 8 }));
-  assert.ok(startFor({ coarse: true, cores: 8, memory: 2 }) > 2);
+  assert.ok(startFor({ coarse: true, cores: 8, memory: 2 }) > 1);
+  assert.equal(startFor({ coarse: true, cores: 4 }), 0, 'an iPhone: always four cores, and no word about memory');
   assert.ok(startFor({ coarse: false, cores: 2, memory: 4 }) > 0);
   assert.equal(startFor({ coarse: false }), 0, 'a browser that does not say');
 });
 
-test('first those who only breathe get less, then pictures get simpler, then the rest, then small ones stand still', () => {
+test('first pictures get simpler, then there are fewer, evenly, and then small ones stand still', () => {
   const first = (test) => STEPS.findIndex(test);
-  const order = [
-    first(({ breath }) => breath < 1),
-    first(({ level }) => level > 0),
-    first(({ rate }) => rate < 1),
-    first(({ still }) => still > 0),
-  ];
+  const order = [first(({ level }) => level > 0), first(({ most }) => most < 60), first(({ still }) => still > 0)];
   assert.deepEqual(
     order,
     [...order].sort((a, b) => a - b),
   );
-  assert.ok(order[0] > 0 && new Set(order).size === 4);
+  assert.ok(order[0] > 0 && new Set(order).size === 3);
+  // Anything that does not fit into sixty frames comes now after one frame and now after two.
+  for (const { most } of STEPS) assert.equal(60 % most, 0);
 });
 
 test('a fast chip gives everything, also to a phone that started low', () => {
@@ -55,7 +54,18 @@ test('a fast chip gives everything, also to a phone that started low', () => {
 
 test('a slow chip is given less within two seconds, although no frame is late', () => {
   const pace = new Pace(0);
-  assert.ok(play(pace, 2, [14, 6, 1.5]).at(-1) >= 2);
+  play(pace, 2, [14, 6, 1.5]);
+  assert.ok(pace.plan.level > 0);
+});
+
+test('one answer that took very long is enough, whatever was known before', () => {
+  const pace = new Pace(0);
+  play(pace, 5, [0.5, 0.3, 0.2]);
+  assert.equal(pace.step, 0);
+  pace.drew({ main: 0.4, pictures: 1, pixels: 1.5e5 });
+  pace.frame({ took: FRAME, passed: FRAME, chip: 600, pictures: 1 });
+  play(pace, 0.5, [0.5, 0.3, 0.2]);
+  assert.ok(pace.step > 0);
 });
 
 test('a machine in between finds its step and does not go up and down', () => {
@@ -97,4 +107,75 @@ test('a frame never asks for more than a share of the chip, and always for somet
   const { pixels, pictures } = pace.room(false);
   assert.ok(pixels > 0 && pixels < 1.5e5, `${pixels}`);
   assert.ok(pictures >= 1);
+});
+
+test('frames that come early and late in turn are not late', () => {
+  const pace = new Pace(1);
+  // Safari on an iPhone: sixty frames a second, some milliseconds to either side.
+  for (let i = 0; i < 1200; i++) {
+    pace.frame({ took: [17, 26, 8, 17, 11, 22][i % 6], passed: 16.7, chip: 1, pictures: 1 });
+    pace.drew({ main: 1, pictures: 1, pixels: 4e5 });
+  }
+  assert.ok(pace.usual > 14, `a frame takes ${pace.usual}`);
+  assert.ok(pace.step <= 1, `step ${pace.step}`);
+});
+
+/** Safari: a turn holds up the page for `turn` milliseconds whatever is in it, and the chip says nothing. */
+const safari = (pace, seconds, { turn, each = 0.1, avatars }) => {
+  const drawn = [];
+  for (let i = 0; i < seconds * 60; i++) {
+    pace.frame({ took: 16.7, passed: 16.7 });
+    if (i % (60 / pace.plan.most)) continue;
+    const pictures = Math.min(avatars, pace.room(false).pictures);
+    drawn.push(pictures);
+    const main = turn * (0.8 + 0.4 * ((i * 0.618) % 1)) + each * pictures;
+    pace.drew({ main, pictures, pixels: 2e5 * pictures, short: pictures < avatars ? 'pictures' : undefined });
+  }
+  return drawn;
+};
+
+test('where every turn costs the same, all are in it and get every frame', () => {
+  for (const avatars of [1, 6, 14]) {
+    const pace = new Pace(0);
+    // First there was only one, so nobody knows what a second one costs.
+    safari(pace, 3, { turn: 4, avatars: 1 });
+    const drawn = safari(pace, 5, { turn: 4, avatars });
+    assert.equal(drawn.at(-1), avatars);
+    assert.equal(pace.plan.most, 60);
+    assert.equal(pace.plan.level, 0);
+  }
+});
+
+test('a few slow turns at the start do not make pictures look dear', () => {
+  const pace = new Pace(0);
+  // Everybody is new: their hairs are taken in. After that a turn takes three milliseconds, whoever is in it.
+  for (let i = 0; i < 60 * 6; i++) {
+    pace.frame({ took: FRAME, passed: FRAME });
+    const pictures = Math.min(6, pace.room(false).pictures);
+    const main = i < 4 ? 4 + pictures * 4 : 3 + pictures * 0.1;
+    pace.drew({ main, pictures, pixels: 6e5, short: pictures < 6 ? 'pictures' : undefined });
+  }
+  assert.equal(pace.step, 0);
+  assert.ok(pace.room(false).pictures >= 6);
+});
+
+test('what a chip said is forgotten once it says nothing any more', () => {
+  const pace = new Pace(0);
+  const turn = (chip) => {
+    pace.frame({ took: FRAME, passed: FRAME, chip, pictures: 14 });
+    const pixels = 14 * 2e5;
+    pace.drew({ main: 2, pictures: 14, pixels, short: pace.room(false).pixels < pixels ? 'pixels' : undefined });
+  };
+  // Safari: the first few answers come while the chip wakes up, and then nobody asks, because asking is dear.
+  for (let i = 0; i < 8; i++) turn(i ? 12 : undefined);
+  for (let i = 0; i < 60 * 8; i++) turn();
+  assert.equal(pace.step, 0);
+  assert.ok(pace.room(false).pixels >= 14 * 2e5);
+});
+
+test('where turns take too long there are half as many, as fine as before', () => {
+  const pace = new Pace(0);
+  safari(pace, 2, { turn: 9, avatars: 6 });
+  assert.equal(pace.plan.most, 30);
+  assert.equal(pace.plan.level, 0);
 });

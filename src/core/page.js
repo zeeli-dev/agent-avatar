@@ -20,8 +20,18 @@ let scrolled = -Infinity;
 let pressed;
 let away = false; // the page is being left, or was put aside
 let wake = () => {};
+let sharpen = () => {};
 /** Counts up whenever things may have changed their place on the screen. */
 export let shifts = 0;
+/** How far somebody zoomed in with two fingers, in whole steps: the page itself is not told that it is bigger. */
+export let zoom = 1;
+const CLOSEST = 4;
+const zooms = () => {
+  const now = Math.min(CLOSEST, Math.ceil((globalThis.visualViewport?.scale ?? 1) - 0.1)) || 1;
+  if (now === zoom) return;
+  zoom = now;
+  sharpen();
+};
 
 const hold = (long) => {
   until = Math.max(until, now() + long);
@@ -97,13 +107,19 @@ const leaving = ({ navigationType, hashChange }) => {
 };
 
 let listens = false;
-/** Pays attention to the page, or stops doing so. `again` is called when a page comes back. */
-export const attend = (on, again = wake) => {
+/**
+ * Pays attention to the page, or stops doing so. `again` is called when a page comes back, `closer` when somebody zooms,
+ * so that everybody needs another picture.
+ */
+export const attend = (on, again = wake, closer = sharpen) => {
   wake = again;
+  sharpen = closer;
   if (on === listens || typeof addEventListener === 'undefined') return;
   listens = on;
   const change = on ? 'addEventListener' : 'removeEventListener';
   for (const [type, hear] of Object.entries(HEARD)) globalThis[change](type, hear, QUIETLY);
+  globalThis.visualViewport?.[change]('resize', zooms, QUIETLY);
+  if (on) zooms();
   globalThis.navigation?.[change]?.('navigate', leaving);
   if (!on) release();
 };
